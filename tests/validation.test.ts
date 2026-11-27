@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  EXPORT_FORMAT,
   buildExportFile,
   findAllConflicts,
   findConflictsFor,
@@ -92,12 +93,23 @@ describe('parseScheduleImport', () => {
 
   it('导出文件可以原样导入', () => {
     const file = buildExportFile({ ...sample, semesterStart: '2026-09-01' }, new Date())
+    expect(file.format).toBe(EXPORT_FORMAT)
     const r = parseScheduleImport(JSON.stringify(file), createId)
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.data.lessons).toHaveLength(sample.lessons.length)
       expect(r.data.semesterStart).toBe('2026-09-01')
     }
+  })
+
+  it('仍可导入旧项目名导出的文件', () => {
+    const file = JSON.parse(JSON.stringify(buildExportFile(sample, new Date()))) as Record<
+      string,
+      unknown
+    >
+    file.format = 'classroom-timetable'
+    const r = parseScheduleImport(JSON.stringify(file), createId)
+    expect(r.ok).toBe(true)
   })
 
   it('允许省略 id，并修复重复 id', () => {

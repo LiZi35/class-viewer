@@ -39,7 +39,7 @@ export class ManagerWindow {
       height: 780,
       minWidth: 980,
       minHeight: 620,
-      title: '课程表管理',
+      title: 'class-viewer',
       show: false,
       autoHideMenuBar: true,
       backgroundColor: BACKGROUND[this.getTheme()],

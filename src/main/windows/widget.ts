@@ -42,7 +42,7 @@ export class WidgetWindow {
     this.win = new BrowserWindow({
       ...size,
       ...pos,
-      title: '课程表挂件',
+      title: 'class-viewer',
       show: false,
       frame: false,
       transparent: true,

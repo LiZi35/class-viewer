@@ -1,4 +1,4 @@
-# 课程表挂件（classroom-timetable）
+# class-viewer
 
 常驻在屏幕顶部的中学教室课程表桌面小挂件。白底黑字、简约的一栏布局：左侧是时钟与教学周，
 中间一栏列出当天全部课程（已上完的变灰，正在上的课反白并显示进度，下一节加边框），右侧是剩余时间 / 距上课倒计时与下一节提示。
@@ -55,7 +55,7 @@ pnpm package        # 打包当前平台安装包（输出到 dist/）
 - **作业白板**：只有一块按课程分开的手写画布，支持颜色、粗细、橡皮擦、撤销、清空，内容自动保存。
   白板是独立置顶窗口，也可以在管理窗口中切换不同课程的白板。
   只有在课程编辑中勾选“自动展开白板”的课程才会自动展开；同一节课只会触发一次，手动关闭后不会反复弹出。
-- **命令行**：`classroom-timetable --manager[=slots|week|courses|whiteboard|settings|data]` 直接打开管理窗口；程序已运行时会转交给已运行的实例。
+- **命令行**：`class-viewer --manager[=slots|week|courses|whiteboard|settings|data]` 直接打开管理窗口；程序已运行时会转交给已运行的实例。
 - **再次启动**：程序只允许单实例运行，重复启动会把已隐藏的挂件显示出来。
 - **首次启动**会写入一份周一至周五的示例课表，可在“数据管理”中清空或导入自己的课表。
 
@@ -100,9 +100,11 @@ pnpm package        # 打包当前平台安装包（输出到 dist/）
 
 所有数据保存在本地 JSON 文件（electron-store，原子写入），路径显示在“数据管理”页底部：
 
-- Windows：`%APPDATA%\classroom-timetable\classroom-timetable.json`
-- macOS：`~/Library/Application Support/classroom-timetable/classroom-timetable.json`
-- Linux：`~/.config/classroom-timetable/classroom-timetable.json`
+- Windows：`%APPDATA%\class-viewer\class-viewer.json`
+- macOS：`~/Library/Application Support/class-viewer/class-viewer.json`
+- Linux：`~/.config/class-viewer/class-viewer.json`
+
+旧版本（`classroom-timetable`）的数据文件会在首次启动时自动迁移为 `class-viewer.json`，旧版导出的课程表 JSON 也仍然可以导入。
 
 文件损坏时程序仍能启动：非法 JSON 会被重置；结构不合法的课程数据会先备份为 `schedule-corrupted-<时间戳>.json` 再使用空课表；
 白板数据校验失败会重置为空白白板；单个设置项非法只回退该项。
@@ -119,7 +121,7 @@ pnpm package        # 打包当前平台安装包（输出到 dist/）
 | 全局快捷键  | ✅                                              | ✅               | ✅          | 视合成器        |
 
 - **Wayland**：协议不允许应用自行设置窗口位置和置顶，挂件位置由桌面环境决定，程序也不会保存无意义的坐标；设置页会给出说明。
-  可以在 KDE“窗口规则”中设置位置与“保持在其他窗口之上”，或以 `CLASSROOM_TIMETABLE_X11=1` 启动改用 XWayland。
+  可以在 KDE“窗口规则”中设置位置与“保持在其他窗口之上”，或以 `CLASS_VIEWER_X11=1` 启动改用 XWayland。
   未默认强制 XWayland 的原因：在部分显卡驱动下 Electron 的 XWayland 窗口无法渲染（开发中实测遇到）。
 - **托盘不可用**时挂件自动显示在任务栏，作为恢复入口。
 - **开机启动**在开发模式下禁用（否则会把 electron 可执行文件注册为启动项），界面会显示原因。
@@ -217,7 +219,7 @@ tests/                       # Vitest
 pnpm test
 ```
 
-共 7 个测试文件、73 个用例，全部通过：
+共 7 个测试文件、74 个用例，全部通过：
 
 | 文件                      | 覆盖内容                                                                                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

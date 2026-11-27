@@ -1,5 +1,5 @@
-appId: com.classroom.timetable
-productName: 课程表挂件
+appId: com.class-viewer.app
+productName: class-viewer
 directories:
   buildResources: build
   output: dist
@@ -15,7 +15,7 @@ files:
 asarUnpack:
   - resources/**
 win:
-  executableName: classroom-timetable
+  executableName: class-viewer
   target:
     - nsis
 nsis:
@@ -32,11 +32,11 @@ mac:
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
-  executableName: classroom-timetable
+  executableName: class-viewer
   target:
     - AppImage
     - deb
-  maintainer: classroom-timetable
+  maintainer: class-viewer
   category: Education
 appImage:
   artifactName: ${name}-${version}.${ext}

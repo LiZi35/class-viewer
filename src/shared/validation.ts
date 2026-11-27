@@ -193,7 +193,9 @@ export function formatZodError(error: z.ZodError): string {
 /* 导入导出                                                              */
 /* ------------------------------------------------------------------ */
 
-export const EXPORT_FORMAT = 'classroom-timetable'
+export const EXPORT_FORMAT = 'class-viewer'
+/** 旧项目名导出的文件仍然允许导入 */
+export const LEGACY_EXPORT_FORMAT = 'classroom-timetable'
 export const EXPORT_VERSION = 1
 
 export interface ScheduleExportFile extends ScheduleData {
@@ -229,7 +231,12 @@ const importLessonSchema = z
   .refine(startBeforeEnd, startBeforeEndIssue)
 
 const importFileSchema = z.object({
-  format: z.literal(EXPORT_FORMAT, '不是课程表导出文件（format 字段不匹配）').optional(),
+  format: z
+    .union(
+      [z.literal(EXPORT_FORMAT), z.literal(LEGACY_EXPORT_FORMAT)],
+      '不是课程表导出文件（format 字段不匹配）'
+    )
+    .optional(),
   version: z.literal(EXPORT_VERSION, '不支持的文件版本').optional(),
   semesterStart: semesterStartSchema.optional(),
   timeSlots: z

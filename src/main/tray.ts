@@ -26,7 +26,7 @@ export function createTray(ctrl: AppController, iconPath: string, onQuit: () => 
     console.warn('[tray] 当前系统不支持托盘', error)
     return null
   }
-  tray.setToolTip('课程表挂件')
+  tray.setToolTip('class-viewer')
 
   const refresh = (): void => {
     if (tray.isDestroyed()) return

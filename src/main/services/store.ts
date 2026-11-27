@@ -5,8 +5,9 @@
  */
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { app } from 'electron'
 import Store from 'electron-store'
 import type { AppSettings, ScheduleData, WhiteboardData } from '../../shared/types'
 import {
@@ -67,6 +68,29 @@ function emptySchedule(): ScheduleData {
   }
 }
 
+/** 旧项目名 classroom-timetable 的数据文件迁移到 class-viewer */
+function migrateLegacyStoreFile(): void {
+  const targetDir = app.getPath('userData')
+  const target = join(targetDir, 'class-viewer.json')
+  if (existsSync(target)) return
+  const candidates = [
+    join(targetDir, 'classroom-timetable.json'),
+    join(app.getPath('appData'), 'classroom-timetable', 'classroom-timetable.json'),
+    join(app.getPath('appData'), '课程表挂件', 'classroom-timetable.json')
+  ]
+  for (const source of candidates) {
+    if (!existsSync(source)) continue
+    try {
+      mkdirSync(targetDir, { recursive: true })
+      copyFileSync(source, target)
+      console.info(`[store] 已将旧数据文件迁移到 ${target}`)
+    } catch (error) {
+      console.warn('[store] 旧数据文件迁移失败', error)
+    }
+    return
+  }
+}
+
 export class AppStore extends EventEmitter<StoreEvents> {
   private readonly store: Store<PersistShape>
   private schedule: ScheduleData
@@ -75,8 +99,9 @@ export class AppStore extends EventEmitter<StoreEvents> {
 
   constructor() {
     super()
+    migrateLegacyStoreFile()
     this.store = new Store<PersistShape>({
-      name: 'classroom-timetable',
+      name: 'class-viewer',
       // 仅在对应键不存在（首次启动）时生效
       defaults: {
         schedule: createSampleSchedule(randomUUID),

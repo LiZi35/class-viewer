@@ -1,9 +1,9 @@
 {
-  "name": "classroom-timetable",
+  "name": "class-viewer",
   "version": "1.0.0",
-  "description": "教室顶部常驻课程表桌面小挂件（Electron + Vue 3 + TypeScript）",
+  "description": "教室顶部常驻课程表与手写白板桌面小挂件（Electron + Vue 3 + TypeScript）",
   "main": "./out/main/index.js",
-  "author": "classroom-timetable",
+  "author": "class-viewer",
   "scripts": {
     "dev": "electron-vite dev",
     "start": "electron-vite preview",

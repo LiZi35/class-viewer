@@ -14,11 +14,13 @@ import { registerIpcHandlers } from './ipc'
 import { createTray } from './tray'
 import { registerShortcuts, unregisterShortcuts } from './shortcuts'
 
-// Linux Wayland 协议不允许应用自行设置窗口位置与置顶。可设置 CLASSROOM_TIMETABLE_X11=1 改用 XWayland 运行，
+// Linux Wayland 协议不允许应用自行设置窗口位置与置顶。可设置 CLASS_VIEWER_X11=1 改用 XWayland 运行，
 // 以获得定位与置顶能力；默认不强制，因为部分显卡驱动在 XWayland 下无法正常渲染 Electron 窗口。
-if (process.platform === 'linux' && process.env['CLASSROOM_TIMETABLE_X11'] === '1') {
+if (process.platform === 'linux' && process.env['CLASS_VIEWER_X11'] === '1') {
   app.commandLine.appendSwitch('ozone-platform', 'x11')
 }
+
+app.setName('class-viewer')
 
 // 教室电脑上只允许运行一个实例；重复启动时把已有挂件显示出来
 if (!app.requestSingleInstanceLock()) {
@@ -64,7 +66,7 @@ function bootstrap(): void {
   }
 
   app.whenReady().then(() => {
-    electronApp.setAppUserModelId('com.classroom.timetable')
+    electronApp.setAppUserModelId('com.class-viewer.app')
     // 开发环境 F12 打开调试工具；生产环境屏蔽 Ctrl+R 刷新
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
 
