@@ -1,0 +1,68 @@
+/*
+ * 挂件设计基调：白底黑字、简约。只用黑白灰表达层级——
+ * 已结束的课程变灰，正在上的课反白（黑底白字），下一节加细边框。
+ * 数字使用 DIN 风格的 Bahnschrift（Windows 自带），便于投影远距离辨认。
+ * 深色主题为同一套规则的黑白反转。
+ */
+:root {
+  --font-ui:
+    'HarmonyOS Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Segoe UI', sans-serif;
+  --font-digits:
+    Bahnschrift, 'DIN Alternate', 'DIN Next', 'Roboto Condensed', 'Segoe UI', var(--font-ui);
+
+  --bell: #f2b84b;
+  --chalk-green: #2f8f76;
+  --danger: #e5484d;
+}
+
+:root,
+:root[data-theme='dark'] {
+  /* 卡片底色 RGB，透明度由设置决定 */
+  --surface-rgb: 22, 22, 22;
+  --surface-solid: #161616;
+  --ink: #f5f5f5;
+  --ink-soft: #c8c8c8;
+  --ink-muted: #7c7c7c;
+  --hairline: rgba(255, 255, 255, 0.14);
+  --track: rgba(255, 255, 255, 0.18);
+  --hover: rgba(255, 255, 255, 0.1);
+  --bell-ink: #f2b84b;
+}
+
+:root[data-theme='light'] {
+  --surface-rgb: 255, 255, 255;
+  --surface-solid: #ffffff;
+  --ink: #000000;
+  --ink-soft: #333333;
+  --ink-muted: #9a9a9a;
+  --hairline: rgba(0, 0, 0, 0.12);
+  --track: rgba(0, 0, 0, 0.1);
+  --hover: rgba(0, 0, 0, 0.06);
+  --bell-ink: #b07400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.digits {
+  font-family: var(--font-digits);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

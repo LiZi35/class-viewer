@@ -1,0 +1,40 @@
+/* 管理窗口：Element Plus 主色改为黑板绿，背景与挂件同一色系 */
+:root {
+  --el-color-primary: #2f8f76;
+  --el-color-primary-light-3: #6db19f;
+  --el-color-primary-light-5: #97c7bb;
+  --el-color-primary-light-7: #c1ddd6;
+  --el-color-primary-light-8: #d5e9e4;
+  --el-color-primary-light-9: #eaf4f1;
+  --el-color-primary-dark-2: #26725e;
+  --el-font-family: var(--font-ui);
+
+  --page-bg: #f5f6f3;
+  --panel-bg: #ffffff;
+  --today-bg: rgba(47, 143, 118, 0.06);
+}
+
+html.dark {
+  --el-color-primary: #3aa287;
+  --el-color-primary-light-3: #2b7563;
+  --el-color-primary-light-5: #245a4c;
+  --el-color-primary-light-7: #1d3f36;
+  --el-color-primary-light-8: #1a312b;
+  --el-color-primary-light-9: #172320;
+  --el-color-primary-dark-2: #61b5a0;
+  --el-bg-color: #1a1f1d;
+  --el-bg-color-overlay: #1f2523;
+
+  --page-bg: #141816;
+  --panel-bg: #1a1f1d;
+  --today-bg: rgba(58, 162, 135, 0.09);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--el-text-color-primary);
+}

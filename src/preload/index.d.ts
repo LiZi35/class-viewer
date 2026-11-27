@@ -1,10 +1,9 @@
-export {}
+import type { ElectronApi } from '../shared/ipc'
 
 declare global {
   interface Window {
-    ElectronAPI: {
-      close: () => void
-    }
-    api: unknown
+    api: ElectronApi
   }
 }
+
+export {}

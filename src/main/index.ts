@@ -1,80 +1,126 @@
-import { app, shell, BrowserWindow, ipcMain, screen } from 'electron'
-import { join } from 'path'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+/**
+ * 主进程入口：单实例锁 → 初始化存储 → 创建挂件 / 托盘 / 快捷键 → 注册 IPC 与系统事件。
+ */
+import { app, BrowserWindow, powerMonitor, screen, type Tray } from 'electron'
+import { electronApp, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { IPC, MANAGER_TABS, type ManagerTab } from '../shared/ipc'
+import { AppStore } from './services/store'
+import { AppController } from './controller'
+import { WidgetWindow } from './windows/widget'
+import { ManagerWindow } from './windows/manager'
+import { registerIpcHandlers } from './ipc'
+import { createTray } from './tray'
+import { registerShortcuts, unregisterShortcuts } from './shortcuts'
 
-function createWindow(): void {
-  const { width, height } = screen.getPrimaryDisplay().workAreaSize
-  // Create the browser window.
-  const mainWindow = new BrowserWindow({
-    width: Math.round(width * 0.6),
-    height: Math.round(height * 0.05),
-    show: false,
-    autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js')
-      // sandbox: false
-    },
-    frame: false
-  })
-
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
-  })
-
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
-
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+// Linux Wayland 协议不允许应用自行设置窗口位置与置顶。可设置 CLASSROOM_TIMETABLE_X11=1 改用 XWayland 运行，
+// 以获得定位与置顶能力；默认不强制，因为部分显卡驱动在 XWayland 下无法正常渲染 Electron 窗口。
+if (process.platform === 'linux' && process.env['CLASSROOM_TIMETABLE_X11'] === '1') {
+  app.commandLine.appendSwitch('ozone-platform', 'x11')
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
-  // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+// 教室电脑上只允许运行一个实例；重复启动时把已有挂件显示出来
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  bootstrap()
+}
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+function bootstrap(): void {
+  let ctrl: AppController | null = null
+  // 托盘对象需要被强引用，否则可能被垃圾回收导致图标消失
+  let tray: Tray | null = null
+  let quitting = false
+
+  // 命令行参数 --manager[=week|list|settings|data] 直接打开课程管理窗口（可用于创建“课程管理”快捷方式）
+  const managerTabFromArgs = (argv: readonly string[]): ManagerTab | null => {
+    for (const arg of argv) {
+      if (arg === '--manager') return 'week'
+      const tab = arg.startsWith('--manager=') ? arg.slice('--manager='.length) : null
+      if (tab && (MANAGER_TABS as readonly string[]).includes(tab)) return tab as ManagerTab
+    }
+    return null
+  }
+
+  app.on('second-instance', (_event, argv) => {
+    if (!ctrl) return
+    ctrl.showWidget()
+    const tab = managerTabFromArgs(argv)
+    if (tab) ctrl.openManager(tab)
   })
 
-  // IPC
-  ipcMain.on('ping', () => console.log('pong'))
-  ipcMain.on('close', () => {
-    console.log('quit')
-    app.quit()
-  })
-
-  createWindow()
-
-  app.on('activate', function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
-
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  const quit = (): void => {
+    quitting = true
+    ctrl?.widget.destroy()
+    ctrl?.manager.destroy()
     app.quit()
   }
-})
 
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.
+  app.whenReady().then(() => {
+    electronApp.setAppUserModelId('com.classroom.timetable')
+    // 开发环境 F12 打开调试工具；生产环境屏蔽 Ctrl+R 刷新
+    app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+
+    const store = new AppStore()
+    const controller = new AppController(store)
+    ctrl = controller
+    controller.manager = new ManagerWindow(
+      () => store.getSettings().theme,
+      process.platform === 'linux' ? icon : undefined
+    )
+    registerIpcHandlers(controller)
+
+    // 先尝试创建托盘，再决定挂件是否需要在任务栏显示（托盘不可用时作为恢复入口）
+    controller.widget = new WidgetWindow(store, { showInTaskbar: false })
+    tray = createTray(controller, icon, quit)
+    controller.trayAvailable = tray !== null
+    if (!tray) controller.widget.win.setSkipTaskbar(false)
+
+    controller.shortcuts = registerShortcuts([
+      {
+        accelerator: 'CommandOrControl+Alt+K',
+        description: '显示 / 隐藏挂件',
+        run: () => controller.toggleWidget()
+      },
+      {
+        accelerator: 'CommandOrControl+Alt+L',
+        description: '打开课程管理',
+        run: () => controller.openManager('week')
+      }
+    ])
+
+    // 显示器插拔、分辨率或缩放变化：确保挂件仍在可见区域内
+    const onDisplayChange = (): void => controller.widget.ensureOnScreen()
+    screen.on('display-added', onDisplayChange)
+    screen.on('display-removed', onDisplayChange)
+    screen.on('display-metrics-changed', onDisplayChange)
+
+    // 休眠唤醒 / 解锁后立即刷新时间（系统时间可能已大幅变化）
+    const notifyResume = (): void => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.systemResumed)
+    }
+    powerMonitor.on('resume', notifyResume)
+    powerMonitor.on('unlock-screen', notifyResume)
+
+    const initialTab = managerTabFromArgs(process.argv)
+    if (initialTab) controller.openManager(initialTab)
+
+    // macOS 点击 Dock 图标时显示挂件
+    app.on('activate', () => controller.showWidget())
+  })
+
+  // 挂件常驻：管理窗口关闭不应退出程序，只有托盘“退出”才真正退出
+  app.on('window-all-closed', () => {
+    if (quitting) app.quit()
+  })
+
+  app.on('before-quit', () => {
+    quitting = true
+    ctrl?.widget.destroy()
+  })
+
+  app.on('will-quit', () => {
+    unregisterShortcuts()
+    tray?.destroy()
+  })
+}

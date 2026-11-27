@@ -1,0 +1,114 @@
+<script setup lang="ts">
+/**
+ * 顶部挂件：时钟 | 当天全部课程 | 倒计时与下一节 | 操作按钮。
+ * 整张卡片是拖动区域（-webkit-app-region: drag），按钮区域排除在外。
+ */
+import { storeToRefs } from 'pinia'
+import { Minus, Setting, WarningFilled } from '@element-plus/icons-vue'
+import { useCurrentLesson } from '@renderer/composables/useCurrentLesson'
+import { useScheduleStore } from '@renderer/stores/schedule'
+import { useSettingsStore } from '@renderer/stores/settings'
+import { getApi } from '@renderer/api'
+import type { ManagerTab } from '@shared/ipc'
+import ClockPanel from '@renderer/components/widget/ClockPanel.vue'
+import TodayStrip from '@renderer/components/widget/TodayStrip.vue'
+import StatusPanel from '@renderer/components/widget/StatusPanel.vue'
+
+const { now, status, teachingWeek } = useCurrentLesson()
+const { settings } = storeToRefs(useSettingsStore())
+const schedule = useScheduleStore()
+
+function openManager(tab: ManagerTab): void {
+  void getApi().openManager(tab)
+}
+function hide(): void {
+  void getApi().hideWidget()
+}
+</script>
+
+<template>
+  <main class="widget" :class="`phase-${status.phase}`">
+    <ClockPanel :now="now" :teaching-week="teachingWeek" />
+    <span class="widget-divider" />
+    <TodayStrip
+      :status="status"
+      :show-teacher="settings.showTeacher"
+      @manage="openManager('week')"
+    />
+    <StatusPanel :status="status" :settings="settings" />
+
+    <nav class="widget-actions">
+      <button
+        v-if="schedule.conflicts.length"
+        class="widget-btn is-warning"
+        :title="`课程表中有 ${schedule.conflicts.length} 处时间冲突，点击查看`"
+        @click="openManager('list')"
+      >
+        <WarningFilled />
+      </button>
+      <button class="widget-btn" title="课程管理与设置（Ctrl+Alt+L）" @click="openManager('week')">
+        <Setting />
+      </button>
+      <button class="widget-btn" title="隐藏挂件（Ctrl+Alt+K 或托盘图标可恢复）" @click="hide">
+        <Minus />
+      </button>
+    </nav>
+  </main>
+</template>
+
+<style scoped>
+.widget {
+  /* 窗口四周留出透明边距给阴影 */
+  position: absolute;
+  inset: 0.46em;
+  display: flex;
+  align-items: stretch;
+  gap: 0.8em;
+  padding: 0.45em 0.4em 0.45em 1em;
+  border-radius: 0.7em;
+  background: rgba(var(--surface-rgb), var(--widget-opacity, 0.96));
+  border: 1px solid var(--hairline);
+  box-shadow: 0 0.15em 0.45em rgba(0, 0, 0, 0.16);
+  color: var(--ink);
+  -webkit-app-region: drag;
+}
+.widget-divider {
+  width: 1px;
+  margin: 0.3em 0;
+  background: var(--hairline);
+}
+.widget-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1em;
+  -webkit-app-region: no-drag;
+}
+.widget-btn {
+  display: grid;
+  place-items: center;
+  width: 1.75em;
+  height: 1.55em;
+  padding: 0;
+  border: none;
+  border-radius: 0.35em;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.widget-btn svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+.widget-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.widget-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.widget-btn.is-warning {
+  color: var(--bell-ink);
+}
+</style>

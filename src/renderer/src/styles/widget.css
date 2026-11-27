@@ -1,0 +1,23 @@
+/* 挂件窗口是透明的，只有内部卡片可见 */
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  cursor: default;
+}
+
+/* 三档尺寸只改变根字号，组件内部全部使用 em，等比缩放 */
+html {
+  font-size: 13px;
+}
+html[data-size='standard'] {
+  font-size: 15.6px;
+}
+html[data-size='large'] {
+  font-size: 19px;
+}
