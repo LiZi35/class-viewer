@@ -5,10 +5,14 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { IPC, MANAGER_TABS, type IpcResult, type ManagerTab } from '../shared/ipc'
 import {
+  courseInputSchema,
   formatZodError,
   lessonInputSchema,
+  scheduleEntryInputSchema,
   semesterStartInputSchema,
-  settingsPatchSchema
+  settingsPatchSchema,
+  timeSlotInputSchema,
+  whiteboardSchema
 } from '../shared/validation'
 import type { AppController } from './controller'
 import { exportScheduleToFile, pickScheduleImport } from './services/scheduleFiles'
@@ -47,6 +51,22 @@ export function registerIpcHandlers(ctrl: AppController): void {
   handle(ctrl, IPC.deleteLesson, z.tuple([z.string().min(1).max(64)]), (_e, id) =>
     ctrl.deleteLesson(id)
   )
+  handle(ctrl, IPC.saveTimeSlot, z.tuple([timeSlotInputSchema]), (_e, input) =>
+    ctrl.saveTimeSlot(input)
+  )
+  handle(ctrl, IPC.deleteTimeSlot, z.tuple([z.string().min(1).max(64)]), (_e, id) =>
+    ctrl.deleteTimeSlot(id)
+  )
+  handle(ctrl, IPC.saveCourse, z.tuple([courseInputSchema]), (_e, input) => ctrl.saveCourse(input))
+  handle(ctrl, IPC.deleteCourse, z.tuple([z.string().min(1).max(64)]), (_e, id) =>
+    ctrl.deleteCourse(id)
+  )
+  handle(ctrl, IPC.saveScheduleEntry, z.tuple([scheduleEntryInputSchema]), (_e, input) =>
+    ctrl.saveScheduleEntry(input)
+  )
+  handle(ctrl, IPC.deleteScheduleEntry, z.tuple([z.string().min(1).max(64)]), (_e, id) =>
+    ctrl.deleteScheduleEntry(id)
+  )
   handle(ctrl, IPC.setSemesterStart, z.tuple([semesterStartInputSchema]), (_e, date) =>
     ctrl.setSemesterStart(date)
   )
@@ -67,6 +87,16 @@ export function registerIpcHandlers(ctrl: AppController): void {
       filePath: picked.filePath
     }
   })
+
+  handle(ctrl, IPC.saveWhiteboard, z.tuple([whiteboardSchema]), (_e, data) =>
+    ctrl.saveWhiteboard(data)
+  )
+  handle(
+    ctrl,
+    IPC.openWhiteboard,
+    z.tuple([z.string().min(1).max(64).nullable().optional()]),
+    (_e, courseId?: string | null) => ctrl.openWhiteboard(courseId)
+  )
 
   handle(ctrl, IPC.updateSettings, z.tuple([settingsPatchSchema]), (_e, patch) =>
     ctrl.updateSettings(patch)

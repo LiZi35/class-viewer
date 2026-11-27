@@ -4,7 +4,7 @@
  * 整张卡片是拖动区域（-webkit-app-region: drag），按钮区域排除在外。
  */
 import { storeToRefs } from 'pinia'
-import { Minus, Setting, WarningFilled } from '@element-plus/icons-vue'
+import { Minus, Notebook, Setting, WarningFilled } from '@element-plus/icons-vue'
 import { useCurrentLesson } from '@renderer/composables/useCurrentLesson'
 import { useScheduleStore } from '@renderer/stores/schedule'
 import { useSettingsStore } from '@renderer/stores/settings'
@@ -24,6 +24,9 @@ function openManager(tab: ManagerTab): void {
 function hide(): void {
   void getApi().hideWidget()
 }
+function openWhiteboard(): void {
+  void getApi().openWhiteboard()
+}
 </script>
 
 <template>
@@ -42,9 +45,12 @@ function hide(): void {
         v-if="schedule.conflicts.length"
         class="widget-btn is-warning"
         :title="`课程表中有 ${schedule.conflicts.length} 处时间冲突，点击查看`"
-        @click="openManager('list')"
+        @click="openManager('week')"
       >
         <WarningFilled />
+      </button>
+      <button class="widget-btn" title="作业白板（Ctrl+Alt+B）" @click="openWhiteboard">
+        <Notebook />
       </button>
       <button class="widget-btn" title="课程管理与设置（Ctrl+Alt+L）" @click="openManager('week')">
         <Setting />
@@ -78,8 +84,9 @@ function hide(): void {
   background: var(--hairline);
 }
 .widget-actions {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, 1.6em);
+  align-content: center;
   justify-content: center;
   gap: 0.1em;
   -webkit-app-region: no-drag;
@@ -87,8 +94,8 @@ function hide(): void {
 .widget-btn {
   display: grid;
   place-items: center;
-  width: 1.75em;
-  height: 1.55em;
+  width: 1.6em;
+  height: 1.5em;
   padding: 0;
   border: none;
   border-radius: 0.35em;

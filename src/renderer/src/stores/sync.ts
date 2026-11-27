@@ -6,13 +6,16 @@ import type { AppState } from '@shared/types'
 import { getApi, unwrap } from '@renderer/api'
 import { useScheduleStore } from './schedule'
 import { useSettingsStore } from './settings'
+import { useWhiteboardStore } from './whiteboard'
 
 export async function connectAppState(): Promise<() => void> {
   const schedule = useScheduleStore()
   const settings = useSettingsStore()
+  const whiteboard = useWhiteboardStore()
   const apply = (state: AppState): void => {
     schedule.hydrate(state.schedule)
     settings.hydrate(state.settings, state.runtime)
+    if (state.whiteboard) whiteboard.hydrate(state.whiteboard)
   }
   const api = getApi()
   const unsubscribe = api.onStateChanged(apply)

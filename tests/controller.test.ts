@@ -3,8 +3,9 @@
  */
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AppSettings, ScheduleData } from '@shared/types'
+import type { AppSettings, Course, ScheduleData, TimeSlot, WhiteboardData } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
+import { createEmptyWhiteboard } from '@shared/whiteboard'
 import { lesson } from './helpers'
 
 vi.mock('electron', () => ({
@@ -21,10 +22,19 @@ const { AppController } = await import('../src/main/controller')
 
 class FakeStore extends EventEmitter {
   path = '/tmp/test.json'
-  schedule: ScheduleData = { semesterStart: null, lessons: [] }
+  schedule: ScheduleData = { semesterStart: null, timeSlots: [], courses: [], lessons: [] }
   settings: AppSettings = { ...DEFAULT_SETTINGS }
+  whiteboard: WhiteboardData = createEmptyWhiteboard()
   getSchedule(): ScheduleData {
     return this.schedule
+  }
+  getWhiteboard(): WhiteboardData {
+    return this.whiteboard
+  }
+  setWhiteboard(next: WhiteboardData): WhiteboardData {
+    this.whiteboard = next
+    this.emit('whiteboard', next)
+    return next
   }
   setSchedule(next: ScheduleData): ScheduleData {
     this.schedule = next
@@ -46,6 +56,8 @@ function setup(): { store: FakeStore; ctrl: InstanceType<typeof AppController> }
   const store = new FakeStore()
   store.schedule = {
     semesterStart: null,
+    timeSlots: [],
+    courses: [],
     lessons: [lesson(1, '08:00', '08:45', '数学', { id: 'm' })]
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -109,7 +121,10 @@ describe('AppController', () => {
     expect(ctx.store.schedule.lessons.length).toBeGreaterThan(10)
     expect(ctx.store.schedule.semesterStart).toBe('2026-09-01')
     ctx.ctrl.clearSchedule()
-    expect(ctx.store.schedule).toEqual({ semesterStart: '2026-09-01', lessons: [] })
+    expect(ctx.store.schedule.semesterStart).toBe('2026-09-01')
+    expect(ctx.store.schedule.lessons).toEqual([])
+    expect(ctx.store.schedule.courses.length).toBeGreaterThan(0)
+    expect(ctx.store.schedule.timeSlots.length).toBeGreaterThan(0)
   })
 
   it('设置修改后触发窗口副作用', () => {
@@ -130,5 +145,117 @@ describe('AppController', () => {
     ctx.ctrl.updateSettings({ theme: 'light', opacity: 0.5 })
     ctx.ctrl.resetSettings()
     expect(ctx.store.settings).toEqual(DEFAULT_SETTINGS)
+  })
+})
+
+describe('时间表 / 课程编辑 / 课程表', () => {
+  const slot: TimeSlot = {
+    id: 'slot-1',
+    name: '第 1 节',
+    start: '08:00',
+    end: '08:45'
+  }
+  const course: Course = {
+    id: 'course-1',
+    name: '数学',
+    teacher: '李老师',
+    room: '301',
+    color: '#4F8EF7',
+    note: '',
+    autoExpandWhiteboard: false
+  }
+
+  function setupSchedule(): { store: FakeStore; ctrl: InstanceType<typeof AppController> } {
+    const { store, ctrl } = setup()
+    store.schedule = { semesterStart: null, timeSlots: [slot], courses: [course], lessons: [] }
+    return { store, ctrl }
+  }
+
+  it('在课程表的格子里选择课程，修改课程定义后安排同步更新', () => {
+    const { store, ctrl } = setupSchedule()
+    const entry = ctrl.saveScheduleEntry({
+      weekday: 1,
+      slotId: slot.id,
+      courseId: course.id
+    })
+    expect(entry).toMatchObject({
+      name: '数学',
+      start: '08:00',
+      end: '08:45',
+      slotId: slot.id,
+      courseId: course.id
+    })
+    ctrl.saveCourse({ ...course, name: '高等数学', color: '#000000' })
+    expect(store.schedule.lessons[0]).toMatchObject({ name: '高等数学', color: '#000000' })
+  })
+
+  it('节次时间重叠会被拒绝', () => {
+    const { ctrl } = setupSchedule()
+    expect(() =>
+      ctrl.saveTimeSlot({
+        name: '第 2 节',
+        start: '08:30',
+        end: '09:15'
+      })
+    ).toThrow(/时间冲突/)
+  })
+
+  it('正在被课程表使用的节次和课程不能删除', () => {
+    const { ctrl } = setupSchedule()
+    ctrl.saveScheduleEntry({ weekday: 2, slotId: slot.id, courseId: course.id })
+    expect(() => ctrl.deleteTimeSlot(slot.id)).toThrow(/课程表/)
+    expect(() => ctrl.deleteCourse(course.id)).toThrow(/课程表/)
+  })
+
+  it('自动展开白板：同一节课只触发一次', () => {
+    const { store, ctrl } = setupSchedule()
+    store.schedule.courses = [{ ...course, autoExpandWhiteboard: true }]
+    store.schedule.lessons = [
+      lesson(1, '08:00', '08:45', '数学', {
+        courseId: course.id,
+        slotId: slot.id
+      })
+    ]
+    const open = vi.fn()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = { open } as any
+    const now = new Date(2026, 10, 23, 8, 30)
+    expect(ctrl.checkAutoWhiteboard(now)).toBe(true)
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(open).toHaveBeenCalledWith(course.id)
+    expect(ctrl.checkAutoWhiteboard(now)).toBe(false)
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it('只有勾选自动展开的课程才会展开白板', () => {
+    const { store, ctrl } = setupSchedule()
+    store.schedule.lessons = [
+      lesson(1, '08:00', '08:45', '数学', {
+        courseId: course.id,
+        slotId: slot.id
+      })
+    ]
+    const open = vi.fn()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = { open } as any
+    expect(ctrl.checkAutoWhiteboard(new Date(2026, 10, 23, 8, 30))).toBe(false)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('保存手写白板会更新修改时间', () => {
+    const { store, ctrl } = setupSchedule()
+    const data = createEmptyWhiteboard()
+    data.boards[0].strokes.push({
+      color: '#111111',
+      width: 4,
+      points: [
+        { x: 0.1, y: 0.2 },
+        { x: 0.2, y: 0.3 }
+      ]
+    })
+    const saved = ctrl.saveWhiteboard(data)
+    expect(saved.updatedAt).toBeTruthy()
+    expect(saved.boards[0].strokes).toHaveLength(1)
+    expect(store.whiteboard).toEqual(saved)
   })
 })

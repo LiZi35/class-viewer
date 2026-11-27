@@ -20,11 +20,23 @@ const api: ElectronApi = {
 
   saveLesson: (input) => ipcRenderer.invoke(IPC.saveLesson, input),
   deleteLesson: (id) => ipcRenderer.invoke(IPC.deleteLesson, id),
+  saveTimeSlot: (input) => ipcRenderer.invoke(IPC.saveTimeSlot, input),
+  deleteTimeSlot: (id) => ipcRenderer.invoke(IPC.deleteTimeSlot, id),
+  saveCourse: (input) => ipcRenderer.invoke(IPC.saveCourse, input),
+  deleteCourse: (id) => ipcRenderer.invoke(IPC.deleteCourse, id),
+  saveScheduleEntry: (input) => ipcRenderer.invoke(IPC.saveScheduleEntry, input),
+  deleteScheduleEntry: (id) => ipcRenderer.invoke(IPC.deleteScheduleEntry, id),
   setSemesterStart: (date) => ipcRenderer.invoke(IPC.setSemesterStart, date),
   importSchedule: () => ipcRenderer.invoke(IPC.importSchedule),
   exportSchedule: () => ipcRenderer.invoke(IPC.exportSchedule),
   loadSampleSchedule: () => ipcRenderer.invoke(IPC.loadSampleSchedule),
   clearSchedule: () => ipcRenderer.invoke(IPC.clearSchedule),
+
+  saveWhiteboard: (data) => ipcRenderer.invoke(IPC.saveWhiteboard, data),
+  openWhiteboard: (courseId) =>
+    courseId === undefined
+      ? ipcRenderer.invoke(IPC.openWhiteboard)
+      : ipcRenderer.invoke(IPC.openWhiteboard, courseId),
 
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
   resetSettings: () => ipcRenderer.invoke(IPC.resetSettings),
@@ -37,7 +49,9 @@ const api: ElectronApi = {
 
   onStateChanged: (listener) => subscribe<[AppState]>(IPC.stateChanged, listener),
   onSystemResumed: (listener) => subscribe<[]>(IPC.systemResumed, listener),
-  onManagerNavigate: (listener) => subscribe<[ManagerTab]>(IPC.managerNavigate, listener)
+  onManagerNavigate: (listener) => subscribe<[ManagerTab]>(IPC.managerNavigate, listener),
+  onWhiteboardSelectBoard: (listener) =>
+    subscribe<[string | null]>(IPC.whiteboardSelectBoard, listener)
 }
 
 contextBridge.exposeInMainWorld('api', api)

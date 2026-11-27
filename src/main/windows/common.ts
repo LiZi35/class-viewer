@@ -18,7 +18,7 @@ export function secureWebPreferences(extra: WebPreferences = {}): WebPreferences
 /** 加载渲染进程页面：开发环境走 Vite dev server，生产环境加载打包后的文件 */
 export function loadRendererPage(
   win: BrowserWindow,
-  page: 'widget' | 'manager',
+  page: 'widget' | 'manager' | 'whiteboard',
   query: Record<string, string> = {}
 ): Promise<void> {
   const devUrl = process.env['ELECTRON_RENDERER_URL']

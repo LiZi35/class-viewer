@@ -9,6 +9,7 @@ import { AppStore } from './services/store'
 import { AppController } from './controller'
 import { WidgetWindow } from './windows/widget'
 import { ManagerWindow } from './windows/manager'
+import { WhiteboardWindow } from './windows/whiteboard'
 import { registerIpcHandlers } from './ipc'
 import { createTray } from './tray'
 import { registerShortcuts, unregisterShortcuts } from './shortcuts'
@@ -30,13 +31,17 @@ function bootstrap(): void {
   let ctrl: AppController | null = null
   // 托盘对象需要被强引用，否则可能被垃圾回收导致图标消失
   let tray: Tray | null = null
+  let stopWhiteboardAuto: (() => void) | null = null
   let quitting = false
 
-  // 命令行参数 --manager[=week|list|settings|data] 直接打开课程管理窗口（可用于创建“课程管理”快捷方式）
+  // 命令行参数 --manager[=slots|week|courses|whiteboard|settings|data] 直接打开课程管理窗口
+  // （可用于创建“课程管理”快捷方式）
   const managerTabFromArgs = (argv: readonly string[]): ManagerTab | null => {
     for (const arg of argv) {
       if (arg === '--manager') return 'week'
       const tab = arg.startsWith('--manager=') ? arg.slice('--manager='.length) : null
+      // 旧版本的 list 标签页改名为课程表（week）
+      if (tab === 'list') return 'week'
       if (tab && (MANAGER_TABS as readonly string[]).includes(tab)) return tab as ManagerTab
     }
     return null
@@ -51,8 +56,10 @@ function bootstrap(): void {
 
   const quit = (): void => {
     quitting = true
+    stopWhiteboardAuto?.()
     ctrl?.widget.destroy()
     ctrl?.manager.destroy()
+    ctrl?.whiteboard.destroy()
     app.quit()
   }
 
@@ -65,6 +72,10 @@ function bootstrap(): void {
     const controller = new AppController(store)
     ctrl = controller
     controller.manager = new ManagerWindow(
+      () => store.getSettings().theme,
+      process.platform === 'linux' ? icon : undefined
+    )
+    controller.whiteboard = new WhiteboardWindow(
       () => store.getSettings().theme,
       process.platform === 'linux' ? icon : undefined
     )
@@ -86,8 +97,16 @@ function bootstrap(): void {
         accelerator: 'CommandOrControl+Alt+L',
         description: '打开课程管理',
         run: () => controller.openManager('week')
+      },
+      {
+        accelerator: 'CommandOrControl+Alt+B',
+        description: '打开作业白板',
+        run: () => controller.openWhiteboard()
       }
     ])
+
+    // 到点自动展开白板（课程勾选“自动展开”或自习课）
+    stopWhiteboardAuto = controller.startWhiteboardAutoExpand()
 
     // 显示器插拔、分辨率或缩放变化：确保挂件仍在可见区域内
     const onDisplayChange = (): void => controller.widget.ensureOnScreen()
@@ -98,6 +117,7 @@ function bootstrap(): void {
     // 休眠唤醒 / 解锁后立即刷新时间（系统时间可能已大幅变化）
     const notifyResume = (): void => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.systemResumed)
+      controller.checkAutoWhiteboard()
     }
     powerMonitor.on('resume', notifyResume)
     powerMonitor.on('unlock-screen', notifyResume)
@@ -116,7 +136,9 @@ function bootstrap(): void {
 
   app.on('before-quit', () => {
     quitting = true
+    stopWhiteboardAuto?.()
     ctrl?.widget.destroy()
+    ctrl?.whiteboard.destroy()
   })
 
   app.on('will-quit', () => {

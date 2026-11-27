@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { ElectronApi } from '@shared/ipc'
 import type { AppState, Lesson } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
+import { createEmptyWhiteboard } from '@shared/whiteboard'
 import { connectAppState } from '@renderer/stores/sync'
 import WidgetView from '@renderer/views/WidgetView.vue'
 import { lesson } from './helpers'
@@ -19,8 +20,9 @@ const LESSONS: Lesson[] = [
 
 function makeState(lessons: Lesson[]): AppState {
   return {
-    schedule: { semesterStart: '2026-09-01', lessons },
+    schedule: { semesterStart: '2026-09-01', timeSlots: [], courses: [], lessons },
     settings: { ...DEFAULT_SETTINGS },
+    whiteboard: createEmptyWhiteboard(),
     runtime: {
       platform: 'linux',
       autoLaunch: { supported: false, reason: null },

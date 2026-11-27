@@ -38,6 +38,7 @@ export function createTray(ctrl: AppController, iconPath: string, onQuit: () => 
         click: () => ctrl.toggleWidget()
       },
       { label: '课程管理…', click: () => ctrl.openManager('week') },
+      { label: '作业白板…', click: () => ctrl.openWhiteboard() },
       { label: '设置…', click: () => ctrl.openManager('settings') },
       { type: 'separator' },
       {

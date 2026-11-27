@@ -1,4 +1,4 @@
-import type { AppSettings, Lesson, ScheduleData, Weekday } from './types'
+import type { AppSettings, Course, Lesson, ScheduleData, TimeSlot, Weekday } from './types'
 
 export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   alwaysOnTop: true,
@@ -23,8 +23,8 @@ export const PRESET_COLORS = [
   '#7A8B99'
 ] as const
 
-/** 常见的中小学作息时间，用于示例数据与“快速填充时间”下拉 */
-export const DEFAULT_PERIODS: ReadonlyArray<{ start: string; end: string }> = [
+/** 常见的中小学作息时间，用于“使用常用作息”快速创建时间表 */
+export const DEFAULT_PERIODS: ReadonlyArray<{ start: string; end: string; name?: string }> = [
   { start: '08:00', end: '08:45' },
   { start: '08:55', end: '09:40' },
   { start: '10:00', end: '10:45' },
@@ -33,6 +33,15 @@ export const DEFAULT_PERIODS: ReadonlyArray<{ start: string; end: string }> = [
   { start: '14:55', end: '15:40' },
   { start: '15:50', end: '16:35' }
 ]
+
+export function createDefaultTimeSlots(createId: () => string): TimeSlot[] {
+  return DEFAULT_PERIODS.map((period, index) => ({
+    id: createId(),
+    name: period.name ?? `第 ${index + 1} 节`,
+    start: period.start,
+    end: period.end
+  }))
+}
 
 interface SubjectDef {
   name: string
@@ -61,22 +70,58 @@ const WEEK_PLAN: Record<number, string[]> = {
   5: ['math', 'chinese', 'english', 'chemistry', 'physics', 'music', 'history']
 }
 
-/** 首次启动时的示例课表，方便直接体验各种状态 */
+function buildCourse(
+  createId: () => string,
+  def: SubjectDef,
+  options: Partial<Omit<Course, 'id' | 'name' | 'teacher' | 'room' | 'color'>> = {}
+): Course {
+  return {
+    id: createId(),
+    name: def.name,
+    teacher: def.teacher,
+    room: def.room,
+    color: def.color,
+    note: '',
+    autoExpandWhiteboard: false,
+    ...options
+  }
+}
+
+/** 首次启动时的示例课表，便于直接体验各种状态 */
 export function createSampleSchedule(createId: () => string): ScheduleData {
+  const timeSlots = createDefaultTimeSlots(createId)
+  const courses = Object.entries(SUBJECTS).map(([, def]) => buildCourse(createId, def))
+  // 内置一门“自习”课程，方便在课程表中直接选择
+  courses.push(
+    buildCourse(createId, { name: '自习', teacher: '', room: '', color: PRESET_COLORS[7] })
+  )
+  const courseBySubject = new Map(
+    Object.entries(SUBJECTS).map(([key, def]) => [
+      key,
+      courses.find((course) => course.name === def.name)!
+    ])
+  )
+
   const lessons: Lesson[] = []
   for (const [day, plan] of Object.entries(WEEK_PLAN)) {
     plan.forEach((key, index) => {
-      const subject = SUBJECTS[key]
-      const period = DEFAULT_PERIODS[index]
+      const course = courseBySubject.get(key)
+      const slot = timeSlots[index]
+      if (!course || !slot) return
       lessons.push({
         id: createId(),
-        ...subject,
+        name: course.name,
+        teacher: course.teacher,
+        room: course.room,
         weekday: Number(day) as Weekday,
-        start: period.start,
-        end: period.end,
-        note: ''
+        start: slot.start,
+        end: slot.end,
+        color: course.color,
+        note: course.note,
+        slotId: slot.id,
+        courseId: course.id
       })
     })
   }
-  return { semesterStart: null, lessons }
+  return { semesterStart: null, timeSlots, courses, lessons }
 }

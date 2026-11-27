@@ -9,6 +9,16 @@ const settings = useSettingsStore()
 
 const example = `{
   "semesterStart": "2026-09-01",
+  "timeSlots": [
+    { "name": "第 1 节", "start": "08:00", "end": "08:45" }
+  ],
+  "courses": [
+    {
+      "name": "数学", "teacher": "李老师", "room": "301 教室",
+      "color": "#4F8EF7", "note": "",
+      "autoExpandWhiteboard": false
+    }
+  ],
   "lessons": [
     {
       "name": "数学", "teacher": "李老师", "room": "301 教室",
@@ -66,9 +76,16 @@ async function loadSample(): Promise<void> {
 }
 
 async function clearAll(): Promise<void> {
-  if (!(await confirm('将删除全部课程，此操作无法撤销。', '清空课程', '清空'))) return
+  if (
+    !(await confirm(
+      '将删除课程表中的全部安排，时间表与课程编辑中的课程会保留。此操作无法撤销。',
+      '清空课程表',
+      '清空'
+    ))
+  )
+    return
   await store.clearAll().then(
-    () => ElMessage.success('已清空课程'),
+    () => ElMessage.success('已清空课程表'),
     (e: Error) => ElMessage.error(e.message)
   )
 }
@@ -80,8 +97,8 @@ async function clearAll(): Promise<void> {
       <section class="group">
         <h3>备份与迁移</h3>
         <p class="desc">
-          课程数据以 JSON
-          文件导出，可以在其他教室电脑上导入。导入前会检查格式与时间冲突，有问题时不会改动现有课程。
+          课程数据以 JSON 文件导出，包含时间表、课程定义与课程表，可以在其他教室电脑上导入。
+          导入前会检查格式、节次重叠与课程时间冲突，有问题时不会改动现有课程。
         </p>
         <div class="actions">
           <el-button type="primary" :icon="Download" @click="exportData">导出课程数据</el-button>
@@ -93,7 +110,10 @@ async function clearAll(): Promise<void> {
         <h3>文件格式</h3>
         <p class="desc">
           手工编写时，<code>weekday</code> 取 1（周一）到 7（周日），时间为 24 小时制
-          <code>HH:mm</code>， <code>id</code> 可以省略。
+          <code>HH:mm</code>，<code>id</code> 与 <code>timeSlots</code> /
+          <code>courses</code> 均可省略；省略时会根据课程的起止时间与名称自动匹配。旧版只有
+          <code>lessons</code>
+          的文件仍然可以直接导入。
         </p>
         <pre class="example digits">{{ example }}</pre>
       </section>

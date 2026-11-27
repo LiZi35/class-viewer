@@ -1,56 +1,65 @@
 <script setup lang="ts">
 /**
- * 管理窗口外壳：顶部今日概况 + 四个标签页。
+ * 管理窗口外壳：顶部今日概况 + 标签页。
+ * 排课流程拆成「时间表 → 课程表 → 课程编辑」三步，另有作业白板与设置。
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
-import { MANAGER_TABS, type ManagerTab } from '@shared/ipc'
+import { ElMessage } from 'element-plus'
+import { Notebook } from '@element-plus/icons-vue'
+import { MANAGER_TABS, MANAGER_TAB_LABELS, type ManagerTab } from '@shared/ipc'
 import { WEEKDAY_LABELS } from '@shared/types'
 import { useCurrentLesson } from '@renderer/composables/useCurrentLesson'
-import { useLessonEditor } from '@renderer/composables/useLessonEditor'
 import { useScheduleStore } from '@renderer/stores/schedule'
+import { getApi, unwrap } from '@renderer/api'
 import { dayjs, formatDuration } from '@renderer/utils/date'
 import ScheduleView from './ScheduleView.vue'
-import LessonListView from './LessonListView.vue'
+import TimeSlotsView from './TimeSlotsView.vue'
+import CoursesView from './CoursesView.vue'
+import WhiteboardView from './WhiteboardView.vue'
 import SettingsView from './SettingsView.vue'
 import DataView from './DataView.vue'
-import LessonFormDialog from '@renderer/components/schedule/LessonFormDialog.vue'
 
-const isTab = (v: unknown): v is ManagerTab => MANAGER_TABS.includes(v as ManagerTab)
+const isTab = (value: unknown): value is ManagerTab => MANAGER_TABS.includes(value as ManagerTab)
 const initial = new URLSearchParams(location.search).get('tab')
-const tab = ref<ManagerTab>(isTab(initial) ? initial : 'week')
+// 兼容旧版本通过 --manager=list 打开的入口
+const initialTab: ManagerTab = initial === 'list' ? 'week' : isTab(initial) ? initial : 'week'
+const tab = ref<ManagerTab>(initialTab)
 
 // 管理窗口已打开时，挂件 / 托盘再次请求打开某个标签页
-const stopNavigate = window.api?.onManagerNavigate((t) => {
-  if (isTab(t)) tab.value = t
+const stopNavigate = window.api?.onManagerNavigate((next) => {
+  if (isTab(next)) tab.value = next
+  else if (next === 'list') tab.value = 'week'
 })
 onBeforeUnmount(() => stopNavigate?.())
 
 const schedule = useScheduleStore()
 const { now, status, teachingWeek } = useCurrentLesson()
-const editor = useLessonEditor()
 
 const summary = computed(() => {
-  const s = status.value
-  const today = `${dayjs(now.value).format('M月D日')} ${WEEKDAY_LABELS[s.weekday]}${teachingWeek.value ? `，第 ${teachingWeek.value} 周` : ''}`
-  switch (s.phase) {
+  const current = status.value
+  const today = `${dayjs(now.value).format('M月D日')} ${WEEKDAY_LABELS[current.weekday]}${teachingWeek.value ? `，第 ${teachingWeek.value} 周` : ''}`
+  switch (current.phase) {
     case 'in-class':
-      return `${today}，正在上「${s.current!.lesson.name}」，还剩 ${formatDuration(s.current!.remainingMs)}`
+      return `${today}，正在上「${current.current!.lesson.name}」，还剩 ${formatDuration(current.current!.remainingMs)}`
     case 'break':
-      return `${today}，课间休息，「${s.next!.lesson.name}」${s.next!.lesson.start} 开始`
+      return `${today}，课间休息，「${current.next!.lesson.name}」${current.next!.lesson.start} 开始`
     case 'before-class':
-      return `${today}，今天 ${s.todayLessons.length} 节课，第一节 ${s.next!.lesson.start} 开始`
+      return `${today}，今天 ${current.todayLessons.length} 节课，第一节 ${current.next!.lesson.start} 开始`
     case 'finished':
       return `${today}，今天的课程已结束`
     case 'no-lesson-today':
       return `${today}，今天没有课程`
     default:
-      return `${today}，还没有添加课程`
+      return `${today}，还没有安排课程`
   }
 })
 
-function addLesson(): void {
-  editor.openCreate(status.value.weekday)
+async function openWhiteboard(): Promise<void> {
+  try {
+    await unwrap(getApi().openWhiteboard())
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
 }
 </script>
 
@@ -58,14 +67,14 @@ function addLesson(): void {
   <div class="manager">
     <header class="top">
       <div>
-        <h1>课程表</h1>
+        <h1>课程管理</h1>
         <p class="summary">{{ summary }}</p>
       </div>
-      <el-button type="primary" :icon="Plus" @click="addLesson">添加课程</el-button>
+      <el-button :icon="Notebook" @click="openWhiteboard">打开白板</el-button>
     </header>
 
     <el-alert
-      v-if="schedule.conflicts.length && tab !== 'list'"
+      v-if="schedule.conflicts.length"
       class="conflict"
       type="warning"
       show-icon
@@ -73,18 +82,30 @@ function addLesson(): void {
     >
       <template #title>
         课程表中有 {{ schedule.conflicts.length }} 处时间冲突，挂件可能显示不准确。
-        <el-link type="warning" @click="tab = 'list'">去课程列表处理</el-link>
+        <el-link type="warning" @click="tab = 'week'">去课程表处理</el-link>
       </template>
     </el-alert>
 
     <el-tabs v-model="tab" class="tabs">
-      <el-tab-pane label="周课表" name="week" lazy><ScheduleView /></el-tab-pane>
-      <el-tab-pane label="课程列表" name="list" lazy><LessonListView /></el-tab-pane>
-      <el-tab-pane label="个性化设置" name="settings" lazy><SettingsView /></el-tab-pane>
-      <el-tab-pane label="数据管理" name="data" lazy><DataView /></el-tab-pane>
+      <el-tab-pane :label="MANAGER_TAB_LABELS.slots" name="slots" lazy>
+        <TimeSlotsView />
+      </el-tab-pane>
+      <el-tab-pane :label="MANAGER_TAB_LABELS.week" name="week" lazy>
+        <ScheduleView @navigate="tab = $event" />
+      </el-tab-pane>
+      <el-tab-pane :label="MANAGER_TAB_LABELS.courses" name="courses" lazy>
+        <CoursesView />
+      </el-tab-pane>
+      <el-tab-pane :label="MANAGER_TAB_LABELS.whiteboard" name="whiteboard" lazy>
+        <WhiteboardView />
+      </el-tab-pane>
+      <el-tab-pane :label="MANAGER_TAB_LABELS.settings" name="settings" lazy>
+        <SettingsView />
+      </el-tab-pane>
+      <el-tab-pane :label="MANAGER_TAB_LABELS.data" name="data" lazy>
+        <DataView />
+      </el-tab-pane>
     </el-tabs>
-
-    <LessonFormDialog />
   </div>
 </template>
 
