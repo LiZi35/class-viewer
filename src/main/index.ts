@@ -7,9 +7,9 @@ import icon from '../../resources/icon.png?asset'
 import { IPC, MANAGER_TABS, type ManagerTab } from '../shared/ipc'
 import { AppStore } from './services/store'
 import { AppController } from './controller'
+import { OcrService } from './services/ocr'
 import { WidgetWindow } from './windows/widget'
 import { ManagerWindow } from './windows/manager'
-import { WhiteboardWindow } from './windows/whiteboard'
 import { registerIpcHandlers } from './ipc'
 import { createTray } from './tray'
 import { registerShortcuts, unregisterShortcuts } from './shortcuts'
@@ -33,7 +33,7 @@ function bootstrap(): void {
   let ctrl: AppController | null = null
   // 托盘对象需要被强引用，否则可能被垃圾回收导致图标消失
   let tray: Tray | null = null
-  let stopWhiteboardAuto: (() => void) | null = null
+  let stopHomeworkAutoShow: (() => void) | null = null
   let quitting = false
 
   // 命令行参数 --manager[=slots|week|courses|whiteboard|settings|data] 直接打开课程管理窗口
@@ -58,10 +58,9 @@ function bootstrap(): void {
 
   const quit = (): void => {
     quitting = true
-    stopWhiteboardAuto?.()
+    stopHomeworkAutoShow?.()
     ctrl?.widget.destroy()
     ctrl?.manager.destroy()
-    ctrl?.whiteboard.destroy()
     app.quit()
   }
 
@@ -71,17 +70,14 @@ function bootstrap(): void {
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
 
     const store = new AppStore()
-    const controller = new AppController(store)
+    const ocr = new OcrService(() => store.getSettings())
+    const controller = new AppController(store, ocr)
     ctrl = controller
     controller.manager = new ManagerWindow(
       () => store.getSettings().theme,
       process.platform === 'linux' ? icon : undefined
     )
-    controller.whiteboard = new WhiteboardWindow(
-      () => store.getSettings().theme,
-      process.platform === 'linux' ? icon : undefined
-    )
-    registerIpcHandlers(controller)
+    registerIpcHandlers(controller, ocr)
 
     // 先尝试创建托盘，再决定挂件是否需要在任务栏显示（托盘不可用时作为恢复入口）
     controller.widget = new WidgetWindow(store, { showInTaskbar: false })
@@ -102,13 +98,19 @@ function bootstrap(): void {
       },
       {
         accelerator: 'CommandOrControl+Alt+B',
-        description: '打开作业白板',
-        run: () => controller.openWhiteboard()
+        description: '显示 / 隐藏作业白板抽屉',
+        run: () => controller.toggleHomeworkDrawer()
       }
     ])
 
-    // 到点自动展开白板（课程勾选“自动展开”或自习课）
-    stopWhiteboardAuto = controller.startWhiteboardAutoExpand()
+    // 到点自动展示作业白板抽屉（课程勾选“自动展开白板”或自习课）
+    stopHomeworkAutoShow = controller.startHomeworkAutoShow()
+
+    // 系统 OCR / 手写识别能力在后台检测，完成后广播给界面（不阻塞启动）
+    void ocr
+      .refresh()
+      .then(() => controller.broadcast())
+      .catch((error) => console.warn('[ocr] 初始化检测失败', error))
 
     // 显示器插拔、分辨率或缩放变化：确保挂件仍在可见区域内
     const onDisplayChange = (): void => controller.widget.ensureOnScreen()
@@ -119,7 +121,7 @@ function bootstrap(): void {
     // 休眠唤醒 / 解锁后立即刷新时间（系统时间可能已大幅变化）
     const notifyResume = (): void => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.systemResumed)
-      controller.checkAutoWhiteboard()
+      controller.checkHomeworkAutoShow()
     }
     powerMonitor.on('resume', notifyResume)
     powerMonitor.on('unlock-screen', notifyResume)
@@ -138,9 +140,8 @@ function bootstrap(): void {
 
   app.on('before-quit', () => {
     quitting = true
-    stopWhiteboardAuto?.()
+    stopHomeworkAutoShow?.()
     ctrl?.widget.destroy()
-    ctrl?.whiteboard.destroy()
   })
 
   app.on('will-quit', () => {

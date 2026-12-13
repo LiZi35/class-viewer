@@ -1,6 +1,6 @@
 /**
  * 应用控制器：串联存储、窗口与系统能力。
- * 所有状态修改都经过这里，修改后统一广播最新状态，保证挂件、管理窗口、白板始终一致。
+ * 所有状态修改都经过这里，修改后统一广播最新状态，保证挂件、管理窗口、作业白板抽屉始终一致。
  */
 import { randomUUID } from 'node:crypto'
 import { app, BrowserWindow } from 'electron'
@@ -9,6 +9,7 @@ import type {
   AppState,
   Course,
   CourseInput,
+  HomeworkDrawerState,
   Lesson,
   LessonInput,
   RuntimeInfo,
@@ -23,30 +24,34 @@ import { IPC, type ManagerTab } from '../shared/ipc'
 import { describeConflicts, findConflictsFor } from '../shared/validation'
 import {
   buildLesson,
+  findCourseForLesson,
   findCurrentLessonForDate,
   findTimeSlotConflict,
   localDateKey,
-  shouldAutoExpandWhiteboard
+  shouldAutoShowHomework
 } from '../shared/structure'
 import type { AppStore } from './services/store'
+import type { OcrService } from './services/ocr'
+import type { WhiteboardDataInput } from '../shared/whiteboard'
 import { applyAutoLaunch, getAutoLaunchSupport, readAutoLaunch } from './services/autoLaunch'
 import { getWindowPositioning } from './services/platform'
 import type { WidgetWindow } from './windows/widget'
 import type { ManagerWindow } from './windows/manager'
-import type { WhiteboardWindow } from './windows/whiteboard'
 import type { ShortcutStatus } from './shortcuts'
 
 export class AppController {
   widget!: WidgetWindow
   manager!: ManagerWindow
-  whiteboard!: WhiteboardWindow
   trayAvailable = false
   shortcuts: ShortcutStatus[] = []
   private readonly listeners = new Set<() => void>()
-  /** 已经自动展开过白板的“日期 + 课程”，避免用户手动关闭后同一节课反复弹出 */
-  private lastAutoWhiteboardKey: string | null = null
+  /** 已经自动展示过作业白板的“日期 + 课程”，避免用户手动关闭后同一节课反复弹出 */
+  private autoHomeworkKey: string | null = null
 
-  constructor(readonly store: AppStore) {
+  constructor(
+    readonly store: AppStore,
+    readonly ocr?: OcrService
+  ) {
     // 以系统实际的开机启动状态为准（用户可能在系统设置里关闭过）
     const actual = readAutoLaunch()
     if (actual !== null && actual !== store.getSettings().autoLaunch) {
@@ -65,6 +70,10 @@ export class AppController {
     this.listeners.add(listener)
   }
 
+  private notifyChange(): void {
+    this.listeners.forEach((fn) => fn())
+  }
+
   runtime(): RuntimeInfo {
     return {
       platform: process.platform,
@@ -73,7 +82,13 @@ export class AppController {
       windowPositioning: getWindowPositioning(),
       shortcuts: this.shortcuts,
       dataPath: this.store.path,
-      version: app.getVersion()
+      version: app.getVersion(),
+      ocr: this.ocr?.systemInfo() ?? {
+        supported: false,
+        languages: [],
+        reason: 'OCR 服务未初始化',
+        handwriting: { supported: false, languages: [], reason: 'OCR 服务未初始化' }
+      }
     }
   }
 
@@ -265,40 +280,74 @@ export class AppController {
     this.store.setSchedule({ ...this.store.getSchedule(), lessons: [] })
   }
 
-  /* ---------------- 白板 ---------------- */
+  /* ---------------- 作业白板抽屉 ---------------- */
 
-  saveWhiteboard(data: WhiteboardData): WhiteboardData {
+  saveWhiteboard(data: WhiteboardDataInput): WhiteboardData {
     return this.store.setWhiteboard({ ...data, updatedAt: new Date().toISOString() })
   }
 
-  openWhiteboard(courseId?: string | null): void {
-    this.whiteboard?.open(courseId)
+  /** 手动展开抽屉；courseId 为 null 时由界面决定展示哪一页 */
+  openHomeworkDrawer(courseId: string | null = null): void {
+    this.widget?.openHomeworkDrawer(courseId, false)
+    this.notifyChange()
   }
 
-  toggleWhiteboard(): void {
-    this.whiteboard?.toggle()
+  closeHomeworkDrawer(): void {
+    this.widget?.closeHomeworkDrawer()
+    this.notifyChange()
+  }
+
+  toggleHomeworkDrawer(courseId: string | null = null): void {
+    this.widget?.toggleHomeworkDrawer(courseId)
+    this.notifyChange()
+  }
+
+  get homeworkDrawerState(): HomeworkDrawerState | null {
+    return this.widget?.homeworkDrawerState ?? null
   }
 
   /**
-   * 检查当前课程是否需要自动展开白板。每节课只自动展开一次。
-   * 返回是否刚刚触发展开，便于测试。
+   * 检查当前课程是否需要自动展示作业白板抽屉：
+   * 勾选了“自动展开白板”的课程、以及自习课会自动展示；每节课只触发一次。
+   * 自动展示的抽屉会在该节课结束后收起；用户手动打开过的不受影响。
+   * 返回本次是否展开了 / 收起了抽屉，便于测试。
    */
-  checkAutoWhiteboard(now = new Date()): boolean {
+  checkHomeworkAutoShow(now = new Date()): { opened: boolean; closed: boolean } {
     const schedule = this.store.getSchedule()
     const lesson = findCurrentLessonForDate(schedule.lessons, now)
-    if (!lesson) return false
-    const key = `${localDateKey(now)}:${lesson.id}`
-    if (key === this.lastAutoWhiteboardKey) return false
-    if (!shouldAutoExpandWhiteboard(lesson, { courses: schedule.courses })) return false
-    this.lastAutoWhiteboardKey = key
-    this.openWhiteboard(lesson.courseId ?? null)
-    return true
+    const key = lesson ? `${localDateKey(now)}:${lesson.id}` : null
+    const drawer = this.widget?.homeworkDrawerState
+
+    // 挂件被用户隐藏时不打扰；等挂件再次显示后（下一轮检查）照常自动展示
+    if (lesson && this.widget?.isVisible && key !== this.autoHomeworkKey) {
+      const shouldShow = shouldAutoShowHomework(lesson, {
+        courses: schedule.courses,
+        timeSlots: schedule.timeSlots
+      })
+      if (shouldShow) {
+        this.autoHomeworkKey = key
+        this.widget.openHomeworkDrawer(
+          findCourseForLesson(lesson, schedule.courses)?.id ?? null,
+          true
+        )
+        this.notifyChange()
+        return { opened: true, closed: false }
+      }
+    }
+
+    if (drawer?.open && drawer.auto && (!lesson || key !== this.autoHomeworkKey)) {
+      this.widget.closeHomeworkDrawer()
+      this.autoHomeworkKey = null
+      this.notifyChange()
+      return { opened: false, closed: true }
+    }
+    return { opened: false, closed: false }
   }
 
   /** 启动定时检查，返回停止函数 */
-  startWhiteboardAutoExpand(intervalMs = 5_000): () => void {
-    this.checkAutoWhiteboard()
-    const timer = setInterval(() => this.checkAutoWhiteboard(), intervalMs)
+  startHomeworkAutoShow(intervalMs = 5_000): () => void {
+    this.checkHomeworkAutoShow()
+    const timer = setInterval(() => this.checkHomeworkAutoShow(), intervalMs)
     return () => clearInterval(timer)
   }
 
@@ -325,7 +374,6 @@ export class AppController {
     if (next.widgetSize !== prev.widgetSize) this.widget?.applySize(next.widgetSize)
     if (next.theme !== prev.theme) {
       this.manager?.applyTheme(next.theme)
-      this.whiteboard?.applyTheme(next.theme)
     }
   }
 
@@ -352,10 +400,6 @@ export class AppController {
 
   /** 只接受来自本应用窗口的 IPC 调用 */
   isTrustedSender(contents: Electron.WebContents): boolean {
-    return (
-      contents === this.widget?.win.webContents ||
-      contents === this.manager?.webContents ||
-      contents === this.whiteboard?.webContents
-    )
+    return contents === this.widget?.win.webContents || contents === this.manager?.webContents
   }
 }

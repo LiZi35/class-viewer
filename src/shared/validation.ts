@@ -5,11 +5,15 @@
 import { z } from 'zod'
 import type { AppSettings, Course, Lesson, ScheduleData, TimeSlot } from './types'
 import { describeConflicts, findAllConflicts } from './conflicts'
+import { OCR_IMAGE_DATA_URL_MAX, OCR_IMAGE_DATA_URL_PATTERN, OCR_TEXT_MAX } from './ocr'
+import { WHITEBOARD_LIMITS } from './whiteboard'
 import { TIME_PATTERN, timeToMinutes } from './time'
 import { findTimeSlotConflict, normalizeSchedule } from './structure'
 
 // 冲突检测函数不依赖 zod，单独放在 conflicts.ts，这里重新导出方便主进程使用
 export { describeConflicts, findAllConflicts, findConflictsFor, isOverlapping } from './conflicts'
+
+export { OCR_TEXT_MAX } from './ocr'
 
 export const LIMITS = {
   nameMax: 40,
@@ -20,9 +24,13 @@ export const LIMITS = {
   lessonsMax: 500,
   timeSlotsMax: 40,
   coursesMax: 200,
-  whiteboardBoardsMax: 200,
-  strokesMax: 2000,
-  pointsPerStrokeMax: 3000,
+  whiteboardBoardsMax: WHITEBOARD_LIMITS.boardsMax,
+  strokesMax: WHITEBOARD_LIMITS.strokesMax,
+  pointsPerStrokeMax: WHITEBOARD_LIMITS.pointsPerStrokeMax,
+  ocrTextMax: OCR_TEXT_MAX,
+  ocrEndpointMax: 300,
+  ocrApiKeyMax: 200,
+  ocrLanguageMax: 20,
   importFileBytes: 2 * 1024 * 1024
 } as const
 
@@ -145,6 +153,9 @@ const whiteboardBoardSchema = z.object({
   courseId: z.string().min(1).max(64).nullable(),
   courseName: z.string().trim().max(LIMITS.nameMax),
   strokes: z.array(whiteboardStrokeSchema).max(LIMITS.strokesMax),
+  // 旧数据没有 OCR 字段，缺省为空
+  ocrText: z.string().max(LIMITS.ocrTextMax).optional(),
+  ocrUpdatedAt: z.string().min(1).max(40).nullable().optional(),
   updatedAt: z.string().min(1).max(40)
 })
 
@@ -162,7 +173,16 @@ export const legacyWhiteboardSchema = z.object({
 
 /* ------------------------------ 设置 ------------------------------ */
 
-export const settingsSchema = z.object({
+const ocrEndpointSchema = z
+  .string()
+  .trim()
+  .max(LIMITS.ocrEndpointMax, `接口地址不超过 ${LIMITS.ocrEndpointMax} 个字符`)
+  .refine(
+    (value) => value === '' || /^https?:\/\/\S+$/i.test(value),
+    '接口地址应以 http:// 或 https:// 开头'
+  )
+
+const settingFields = {
   alwaysOnTop: z.boolean(),
   opacity: z.number().min(0.4).max(1),
   theme: z.enum(['dark', 'light']),
@@ -170,11 +190,62 @@ export const settingsSchema = z.object({
   showTeacher: z.boolean(),
   showNextLesson: z.boolean(),
   showCountdown: z.boolean(),
-  autoLaunch: z.boolean()
-}) satisfies z.ZodType<AppSettings>
+  autoLaunch: z.boolean(),
+  ocrEngine: z.enum(['system', 'custom']),
+  ocrEndpoint: ocrEndpointSchema,
+  ocrApiKey: z
+    .string()
+    .trim()
+    .max(LIMITS.ocrApiKeyMax, `接口密钥不超过 ${LIMITS.ocrApiKeyMax} 个字符`),
+  ocrLanguage: z
+    .string()
+    .trim()
+    .max(LIMITS.ocrLanguageMax, `识别语言不超过 ${LIMITS.ocrLanguageMax} 个字符`)
+}
 
-/** 设置的局部更新：未知字段直接拒绝 */
-export const settingsPatchSchema = settingsSchema.partial().strict()
+export const settingsSchema = z.object(settingFields) satisfies z.ZodType<AppSettings>
+
+/**
+ * 设置的局部更新：未知字段直接拒绝。
+ * 这里逐项写 `.optional()`（而不是对 settingsSchema 做 partial），
+ * 避免未来某个字段带默认值时把未传入的字段一并重置。
+ */
+export const settingsPatchSchema = z
+  .object({
+    alwaysOnTop: z.boolean().optional(),
+    opacity: z.number().min(0.4).max(1).optional(),
+    theme: z.enum(['dark', 'light']).optional(),
+    widgetSize: z.enum(['compact', 'standard', 'large']).optional(),
+    showTeacher: z.boolean().optional(),
+    showNextLesson: z.boolean().optional(),
+    showCountdown: z.boolean().optional(),
+    autoLaunch: z.boolean().optional(),
+    ocrEngine: z.enum(['system', 'custom']).optional(),
+    ocrEndpoint: ocrEndpointSchema.optional(),
+    ocrApiKey: z.string().trim().max(LIMITS.ocrApiKeyMax).optional(),
+    ocrLanguage: z.string().trim().max(LIMITS.ocrLanguageMax).optional()
+  })
+  .strict()
+
+/* ------------------------------ OCR ------------------------------ */
+
+/** 渲染进程渲染好的白板截图（PNG data URL），由主进程识别 */
+export const ocrImageDataUrlSchema = z
+  .string()
+  .max(OCR_IMAGE_DATA_URL_MAX, '图片过大，请缩小后重试')
+  .regex(OCR_IMAGE_DATA_URL_PATTERN, '不支持的图片格式（仅支持 PNG / JPEG / WebP / BMP）')
+
+/** 识别一页白板：手写笔画 + 截图（印刷体兜底） */
+export const ocrBoardRequestSchema = z.object({
+  image: ocrImageDataUrlSchema,
+  strokes: z
+    .array(
+      z.object({
+        points: z.array(whiteboardPointSchema).min(1).max(LIMITS.pointsPerStrokeMax)
+      })
+    )
+    .max(LIMITS.strokesMax)
+})
 
 export const semesterStartInputSchema = semesterStartSchema
 

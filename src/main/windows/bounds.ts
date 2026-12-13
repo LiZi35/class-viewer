@@ -1,29 +1,19 @@
 /**
  * 挂件窗口位置计算（纯函数，不依赖 Electron，便于单元测试）。
  * 坐标均为 Electron 的 DIP 坐标。
+ *
+ * 尺寸常量与抽屉几何放在 shared/layout.ts，主进程与渲染进程共用，
+ * 这里重新导出以保持既有调用方式。
  */
-import type { WidgetSize } from '../../shared/types'
+import type { Point, Rect, Size } from '../../shared/layout'
+import { WIDGET_SIZES } from '../../shared/layout'
 
-export interface Point {
-  x: number
-  y: number
-}
-export interface Size {
-  width: number
-  height: number
-}
-export type Rect = Point & Size
+export { WIDGET_SIZES }
+export type { Point, Rect, Size }
 
 export interface DisplayLike {
   id: number
   workArea: Rect
-}
-
-/** 挂件各尺寸档位的窗口大小（包含卡片阴影所需的透明边距） */
-export const WIDGET_SIZES: Record<WidgetSize, Size> = {
-  compact: { width: 960, height: 76 },
-  standard: { width: 1160, height: 92 },
-  large: { width: 1420, height: 112 }
 }
 
 /** 默认距工作区顶部的距离 */

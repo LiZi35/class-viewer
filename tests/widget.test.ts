@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ElectronApi } from '@shared/ipc'
-import type { AppState, Lesson } from '@shared/types'
+import type { AppState, Course, HomeworkDrawerState, Lesson } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
 import { createEmptyWhiteboard } from '@shared/whiteboard'
 import { connectAppState } from '@renderer/stores/sync'
@@ -17,6 +17,13 @@ const LESSONS: Lesson[] = [
   lesson(1, '08:55', '09:40', '英语', { teacher: '陈老师', room: '302' }),
   lesson(3, '10:00', '10:45', '语文')
 ]
+
+const CLOSED_DRAWER: HomeworkDrawerState = {
+  open: false,
+  courseId: null,
+  auto: false,
+  placement: 'down'
+}
 
 function makeState(lessons: Lesson[]): AppState {
   return {
@@ -30,12 +37,19 @@ function makeState(lessons: Lesson[]): AppState {
       windowPositioning: { supported: true, reason: null },
       shortcuts: [],
       dataPath: '/tmp/x.json',
-      version: '1.0.0'
+      version: '1.0.0',
+      ocr: {
+        supported: false,
+        languages: [],
+        reason: '测试环境不支持系统 OCR',
+        handwriting: { supported: false, languages: [], reason: '测试环境不支持手写识别' }
+      }
     }
   }
 }
 
 let emitState: (s: AppState) => void = () => {}
+let emitDrawer: (s: HomeworkDrawerState) => void = () => {}
 const mounted: Array<ReturnType<typeof mount>> = []
 
 function installApi(state: AppState): ElectronApi {
@@ -48,7 +62,38 @@ function installApi(state: AppState): ElectronApi {
     onSystemResumed: vi.fn(() => () => {}),
     onManagerNavigate: vi.fn(() => () => {}),
     openManager: vi.fn(async () => ({ ok: true as const, data: undefined })),
-    hideWidget: vi.fn(async () => ({ ok: true as const, data: undefined }))
+    hideWidget: vi.fn(async () => ({ ok: true as const, data: undefined })),
+    getHomeworkDrawerState: vi.fn(async () => ({ ok: true as const, data: CLOSED_DRAWER })),
+    onHomeworkDrawerChanged: vi.fn((cb: (s: HomeworkDrawerState) => void) => {
+      emitDrawer = cb
+      return () => {}
+    }),
+    toggleHomeworkDrawer: vi.fn(async () => ({ ok: true as const, data: undefined })),
+    closeHomeworkDrawer: vi.fn(async () => ({ ok: true as const, data: undefined })),
+    openHomeworkDrawer: vi.fn(async () => ({ ok: true as const, data: undefined })),
+    ocrRecognizeImage: vi.fn(async () => ({
+      ok: true as const,
+      data: { text: '', engine: 'system' as const, method: 'image' as const, language: null }
+    })),
+    ocrRecognizeBoard: vi.fn(async () => ({
+      ok: true as const,
+      data: { text: '', engine: 'system' as const, method: 'handwriting' as const, language: null }
+    })),
+    ocrRecognizeFile: vi.fn(async () => ({ ok: true as const, data: { canceled: true as const } })),
+    ocrRecognizeClipboard: vi.fn(async () => ({
+      ok: true as const,
+      data: { text: '', engine: 'system' as const, method: 'image' as const, language: null }
+    })),
+    refreshOcr: vi.fn(async () => ({
+      ok: true as const,
+      data: {
+        supported: false,
+        languages: [],
+        reason: null,
+        handwriting: { supported: false, languages: [], reason: null }
+      }
+    })),
+    copyText: vi.fn(async () => ({ ok: true as const, data: undefined }))
   } as unknown as ElectronApi
   window.api = api
   return api
@@ -178,5 +223,84 @@ describe('WidgetView', () => {
       lesson(1, '08:30', '09:00', '冲突课')
     ])
     expect(w.find('.widget-btn.is-warning').exists()).toBe(true)
+  })
+
+  it('点击作业白板按钮请求切换抽屉；主进程广播后抽屉展开并显示科目页', async () => {
+    const w = await mountAt('2026-11-23T08:30:00')
+    const button = w
+      .findAll('.widget-btn')
+      .find((item) => item.attributes('title')?.includes('作业白板'))
+    expect(button).toBeTruthy()
+    await button!.trigger('click')
+    expect(window.api.toggleHomeworkDrawer).toHaveBeenCalled()
+
+    expect(w.find('.homework-drawer').exists()).toBe(false)
+    emitDrawer({ open: true, courseId: null, auto: true, placement: 'down' })
+    await flushPromises()
+
+    const drawer = w.find('.homework-drawer')
+    expect(drawer.exists()).toBe(true)
+    expect(drawer.text()).toContain('作业白板')
+    expect(drawer.text()).toContain('课程自动展示')
+    // 课程表为空时只有通用白板一页
+    expect(drawer.findAll('.page-item')).toHaveLength(1)
+    expect(drawer.find('.page-item').text()).toContain('通用白板')
+  })
+
+  it('抽屉为每个科目显示独立一页，可切换科目', async () => {
+    const w = await mountAt('2026-11-23T08:30:00')
+    const math: Course = {
+      id: 'c-math',
+      name: '数学',
+      teacher: '李老师',
+      room: '301',
+      color: '#4F8EF7',
+      note: '',
+      autoExpandWhiteboard: false
+    }
+    const english: Course = {
+      id: 'c-en',
+      name: '英语',
+      teacher: '陈老师',
+      room: '302',
+      color: '#2BB673',
+      note: '',
+      autoExpandWhiteboard: false
+    }
+    emitState({
+      ...makeState(LESSONS),
+      schedule: {
+        semesterStart: '2026-09-01',
+        timeSlots: [],
+        courses: [math, english],
+        lessons: LESSONS
+      }
+    })
+    await flushPromises()
+
+    // 自动展示时主进程指定“英语”，抽屉直接打开该科目页
+    emitDrawer({ open: true, courseId: english.id, auto: true, placement: 'down' })
+    await flushPromises()
+    const items = w.findAll('.page-item')
+    expect(items).toHaveLength(3) // 通用白板 + 数学 + 英语
+    expect(w.find('.board-page').text()).toBe('英语')
+
+    const mathPage = items.find((item) => item.text().includes('数学'))
+    expect(mathPage).toBeTruthy()
+    await mathPage!.trigger('click')
+    expect(w.find('.board-page').text()).toBe('数学')
+  })
+
+  it('抽屉的关闭按钮与 Esc 都会请求主进程收起', async () => {
+    const w = await mountAt('2026-11-23T08:30:00')
+    emitDrawer({ open: true, courseId: null, auto: false, placement: 'down' })
+    await flushPromises()
+
+    await w.find('.drawer-btn.is-close').trigger('click')
+    expect(window.api.closeHomeworkDrawer).toHaveBeenCalledTimes(1)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(window.api.closeHomeworkDrawer).toHaveBeenCalledTimes(2)
   })
 })

@@ -192,7 +192,7 @@ export function findTimeSlotConflict(
   )
 }
 
-/* ------------------------------ 白板自动展开 ------------------------------ */
+/* ------------------------------ 白板自动展示 ------------------------------ */
 
 export function getWeekdayOfDate(date: Date): Weekday {
   const day = date.getDay()
@@ -228,17 +228,43 @@ export function findCurrentLessonForDate(lessons: readonly Lesson[], date: Date)
   return found
 }
 
-export interface WhiteboardAutoContext {
+export interface HomeworkAutoContext {
   courses: readonly Course[]
+  /** 节次也称为自习（例如“晚自习”），用于判断是否自习课 */
+  timeSlots?: readonly TimeSlot[]
 }
 
-/** 只有课程编辑中明确勾选“自动展开白板”的课程才会自动展开 */
-export function shouldAutoExpandWhiteboard(
-  lesson: Lesson,
-  context: WhiteboardAutoContext
-): boolean {
-  const course =
-    (lesson.courseId && context.courses.find((item) => item.id === lesson.courseId)) ||
-    context.courses.find((item) => item.name === lesson.name)
-  return Boolean(course?.autoExpandWhiteboard)
+/** 课程安排对应的课程定义；旧数据没有 courseId 时按名称匹配 */
+export function findCourseForLesson(lesson: Lesson, courses: readonly Course[]): Course | null {
+  return (
+    (lesson.courseId && courses.find((item) => item.id === lesson.courseId)) ||
+    courses.find((item) => item.name === lesson.name) ||
+    null
+  )
+}
+
+const SELF_STUDY_PATTERN = /自习/
+
+/** 是否自习课：课程名称、课程安排名称或节次名称里含“自习” */
+export function isSelfStudyLesson(lesson: Lesson, context: HomeworkAutoContext): boolean {
+  const course = findCourseForLesson(lesson, context.courses)
+  const slot = lesson.slotId
+    ? context.timeSlots?.find((item) => item.id === lesson.slotId)
+    : context.timeSlots?.find((item) => item.start === lesson.start && item.end === lesson.end)
+  return (
+    SELF_STUDY_PATTERN.test(course?.name ?? lesson.name) ||
+    SELF_STUDY_PATTERN.test(lesson.name) ||
+    SELF_STUDY_PATTERN.test(slot?.name ?? '')
+  )
+}
+
+/**
+ * 是否需要在该课程开始时自动展示作业白板抽屉：
+ * 课程编辑中勾选了“自动展开白板”，或这是一节自习课。
+ */
+export function shouldAutoShowHomework(lesson: Lesson, context: HomeworkAutoContext): boolean {
+  return (
+    Boolean(findCourseForLesson(lesson, context.courses)?.autoExpandWhiteboard) ||
+    isSelfStudyLesson(lesson, context)
+  )
 }

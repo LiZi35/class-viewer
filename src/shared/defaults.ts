@@ -8,7 +8,12 @@ export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   showTeacher: true,
   showNextLesson: true,
   showCountdown: true,
-  autoLaunch: false
+  autoLaunch: false,
+  // OCR 默认使用系统内置引擎，无需联网与配置
+  ocrEngine: 'system',
+  ocrEndpoint: '',
+  ocrApiKey: '',
+  ocrLanguage: ''
 })
 
 /** 课程颜色预设：在深色与浅色背景下都有足够辨识度，且彼此区分明显 */

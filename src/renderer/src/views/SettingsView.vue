@@ -6,9 +6,11 @@ import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { AppSettings } from '@shared/types'
+import { ocrLanguageLabel } from '@shared/ocr'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useScheduleStore } from '@renderer/stores/schedule'
 import { useCurrentLesson } from '@renderer/composables/useCurrentLesson'
+import { getApi, unwrap } from '@renderer/api'
 
 const store = useSettingsStore()
 const schedule = useScheduleStore()
@@ -45,6 +47,48 @@ const contentToggles: Array<{ key: keyof AppSettings; label: string }> = [
   { key: 'showNextLesson', label: '显示下一节课程' },
   { key: 'showCountdown', label: '显示倒计时' }
 ]
+
+const ocrEngineOptions = [
+  { label: '系统内置', value: 'system' },
+  { label: '自定义接口', value: 'custom' }
+]
+
+const ocrLanguageOptions = computed(() => [
+  { label: '自动（优先简体中文）', value: '' },
+  ...(runtime.value?.ocr.languages ?? []).map((tag) => ({
+    label: ocrLanguageLabel(tag),
+    value: tag
+  }))
+])
+
+const ocrSystemHint = computed(() => {
+  const info = runtime.value?.ocr
+  if (!info) return '正在检测系统识别能力…'
+  const parts = [
+    info.supported
+      ? `图片识别：可用（${info.languages.map(ocrLanguageLabel).join('、')}）`
+      : `图片识别：不可用（${info.reason ?? '原因未知'}）`,
+    info.handwriting.supported
+      ? '手写识别：可用'
+      : `手写识别：不可用（${info.handwriting.reason ?? '原因未知'}）`
+  ]
+  return parts.join('；')
+})
+
+const ocrRefreshing = ref(false)
+async function refreshOcr(): Promise<void> {
+  ocrRefreshing.value = true
+  try {
+    const info = await unwrap(getApi().refreshOcr())
+    ElMessage.success(
+      info.handwriting.supported ? '已检测到系统手写识别' : '系统识别能力已重新检测'
+    )
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    ocrRefreshing.value = false
+  }
+}
 
 const semesterStart = computed({
   get: () => schedule.semesterStart,
@@ -159,6 +203,83 @@ async function resetAll(): Promise<void> {
       </section>
 
       <section class="group">
+        <h3>文字识别（OCR）</h3>
+        <el-form label-width="132px" label-position="left">
+          <el-form-item label="识别引擎">
+            <el-segmented
+              :model-value="settings.ocrEngine"
+              :options="ocrEngineOptions"
+              @change="set('ocrEngine', $event as AppSettings['ocrEngine'])"
+            />
+            <span class="hint">
+              {{
+                settings.ocrEngine === 'custom'
+                  ? '把白板截图发送到你配置的 OCR 服务'
+                  : '使用 Windows 系统 OCR，离线可用，无需安装额外组件'
+              }}
+            </span>
+          </el-form-item>
+          <el-form-item label="系统能力">
+            <span class="hint plain">{{ ocrSystemHint }}</span>
+            <el-button
+              class="ocr-refresh"
+              size="small"
+              :loading="ocrRefreshing"
+              @click="refreshOcr"
+            >
+              重新检测
+            </el-button>
+          </el-form-item>
+          <el-form-item label="识别语言">
+            <el-select
+              :model-value="settings.ocrLanguage"
+              class="ocr-select"
+              @change="set('ocrLanguage', ($event as string) ?? '')"
+            >
+              <el-option
+                v-for="option in ocrLanguageOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <template v-if="settings.ocrEngine === 'custom'">
+            <el-form-item label="接口地址">
+              <el-input
+                :model-value="settings.ocrEndpoint"
+                class="ocr-input"
+                placeholder="https://example.com/ocr"
+                @change="set('ocrEndpoint', ($event as string) ?? '')"
+              />
+            </el-form-item>
+            <el-form-item label="接口密钥">
+              <el-input
+                :model-value="settings.ocrApiKey"
+                class="ocr-input"
+                type="password"
+                show-password
+                placeholder="可选，作为 Authorization: Bearer 发送"
+                @change="set('ocrApiKey', ($event as string) ?? '')"
+              />
+            </el-form-item>
+            <el-alert type="info" :closable="false" class="ocr-tip">
+              <template #title>
+                接口需接收 POST JSON：{ image: base64, mimeType, language }， 返回 { text }，或 {
+                data: { text } } / { words_result: [{ words }] }。
+              </template>
+            </el-alert>
+          </template>
+          <el-form-item label="识别说明">
+            <span class="hint plain">
+              识别本页时优先使用 Windows 自带的手写识别器（逐行识别笔画），失败时再用图片 OCR
+              兜底；选择图片 / 剪贴板走印刷体识别。识别结果保存在对应科目页，可手动修正或复制。
+            </span>
+          </el-form-item>
+        </el-form>
+      </section>
+
+      <section class="group">
         <h3>系统</h3>
         <el-form label-width="132px" label-position="left">
           <el-form-item label="开机启动">
@@ -231,6 +352,18 @@ h3 {
 }
 .slider {
   width: 320px;
+}
+.ocr-select {
+  width: 260px;
+}
+.ocr-input {
+  width: 380px;
+}
+.ocr-tip {
+  margin-bottom: 14px;
+}
+.ocr-refresh {
+  margin-left: 12px;
 }
 .shortcuts {
   margin: 0;

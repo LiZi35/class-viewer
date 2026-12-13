@@ -22,11 +22,10 @@ export default defineConfig({
     plugins: [vue()],
     build: {
       rolldownOptions: {
-        // 三个独立窗口：顶部挂件、课程管理、作业白板
+        // 两个独立窗口：顶部挂件（含作业白板抽屉）、课程管理
         input: {
           widget: resolve('src/renderer/widget.html'),
-          manager: resolve('src/renderer/manager.html'),
-          whiteboard: resolve('src/renderer/whiteboard.html')
+          manager: resolve('src/renderer/manager.html')
         }
       }
     }

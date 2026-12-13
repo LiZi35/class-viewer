@@ -3,9 +3,10 @@ import type { Course, Lesson, ScheduleData, TimeSlot } from '@shared/types'
 import {
   findCurrentLessonForDate,
   findTimeSlotConflict,
+  isSelfStudyLesson,
   localDateKey,
   normalizeSchedule,
-  shouldAutoExpandWhiteboard
+  shouldAutoShowHomework
 } from '@shared/structure'
 import { lesson } from './helpers'
 
@@ -82,7 +83,7 @@ describe('time slots', () => {
   })
 })
 
-describe('whiteboard auto expand', () => {
+describe('作业白板自动展示', () => {
   const build = (changes: Partial<Course>): Lesson => {
     const nextCourse = { ...course, ...changes }
     return lesson(1, '08:00', '08:45', nextCourse.name, {
@@ -91,25 +92,50 @@ describe('whiteboard auto expand', () => {
     })
   }
 
-  it('只有勾选自动展开的课程才会展开', () => {
+  it('只有勾选自动展开的课程才会自动展示', () => {
     expect(
-      shouldAutoExpandWhiteboard(build({ autoExpandWhiteboard: true }), {
+      shouldAutoShowHomework(build({ autoExpandWhiteboard: true }), {
         courses: [{ ...course, autoExpandWhiteboard: true }]
       })
     ).toBe(true)
     expect(
-      shouldAutoExpandWhiteboard(build({ autoExpandWhiteboard: false }), {
+      shouldAutoShowHomework(build({ autoExpandWhiteboard: false }), {
         courses: [course]
       })
     ).toBe(false)
   })
 
-  it('课程没有关联或不存在时不会自动展开', () => {
+  it('课程没有关联或不存在时不会自动展示', () => {
     expect(
-      shouldAutoExpandWhiteboard(lesson(1, '08:00', '08:45', '未知课程'), {
+      shouldAutoShowHomework(lesson(1, '08:00', '08:45', '未知课程'), {
         courses: [course]
       })
     ).toBe(false)
+  })
+
+  it('自习课即使没有勾选也会自动展示：课程名、课程安排或节次名含“自习”', () => {
+    const selfStudy: Course = { ...course, id: 'course-2', name: '自习' }
+    const byCourse = lesson(1, '08:00', '08:45', '自习', {
+      courseId: selfStudy.id,
+      slotId: slot.id
+    })
+    expect(isSelfStudyLesson(byCourse, { courses: [selfStudy] })).toBe(true)
+    expect(shouldAutoShowHomework(byCourse, { courses: [selfStudy] })).toBe(true)
+
+    // 旧数据没有 courseId，只能按名称判断
+    const legacy = lesson(1, '08:00', '08:45', '自习')
+    expect(shouldAutoShowHomework(legacy, { courses: [course] })).toBe(true)
+
+    // 节次名叫“晚自习”也算
+    const eveningSlot: TimeSlot = { id: 'slot-2', name: '晚自习', start: '19:00', end: '20:00' }
+    const evening = lesson(1, '19:00', '20:00', '数学', {
+      courseId: course.id,
+      slotId: eveningSlot.id
+    })
+    expect(isSelfStudyLesson(evening, { courses: [course], timeSlots: [eveningSlot] })).toBe(true)
+    expect(shouldAutoShowHomework(evening, { courses: [course], timeSlots: [eveningSlot] })).toBe(
+      true
+    )
   })
 
   it('按本地日期和星期找到正在进行的课程', () => {

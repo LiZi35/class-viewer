@@ -56,7 +56,7 @@ const summary = computed(() => {
 
 async function openWhiteboard(): Promise<void> {
   try {
-    await unwrap(getApi().openWhiteboard())
+    await unwrap(getApi().openHomeworkDrawer())
   } catch (error) {
     ElMessage.error((error as Error).message)
   }
@@ -70,7 +70,7 @@ async function openWhiteboard(): Promise<void> {
         <h1>课程管理</h1>
         <p class="summary">{{ summary }}</p>
       </div>
-      <el-button :icon="Notebook" @click="openWhiteboard">打开白板</el-button>
+      <el-button :icon="Notebook" @click="openWhiteboard">打开白板抽屉</el-button>
     </header>
 
     <el-alert

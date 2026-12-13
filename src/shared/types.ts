@@ -40,7 +40,7 @@ export interface Course {
   /** 形如 #RRGGBB 的颜色 */
   color: string
   note: string
-  /** 本课程开始时自动展开白板 */
+  /** 本课程开始时自动展示作业白板抽屉 */
   autoExpandWhiteboard: boolean
 }
 
@@ -105,13 +105,20 @@ export interface WhiteboardStroke {
   points: WhiteboardPoint[]
 }
 
-/** 一块只包含手写内容的白板，按课程区分 */
+/**
+ * 一块只包含手写内容的白板，按课程区分 —— 抽屉里每个科目一页。
+ * 除了手写笔画，还保存该页最近一次 OCR 识别出的文字（便于复制、检索）。
+ */
 export interface WhiteboardBoard {
   /** 关联课程；null 表示通用白板（当前没有课程时使用） */
   courseId: string | null
   /** 课程名称快照；课程被删除后仍能显示 */
   courseName: string
   strokes: WhiteboardStroke[]
+  /** OCR 识别出的文字，可手动修正；没有识别过时为空字符串 */
+  ocrText: string
+  /** 最近一次 OCR 识别时间（ISO 字符串）；从未识别时为 null */
+  ocrUpdatedAt: string | null
   /** ISO 时间字符串 */
   updatedAt: string
 }
@@ -121,6 +128,9 @@ export interface WhiteboardData {
   /** ISO 时间字符串，用于显示最近保存时间 */
   updatedAt: string
 }
+
+/** OCR 引擎：系统内置（离线，Windows 系统 OCR）或用户在设置中配置的接口 */
+export type OcrEngine = 'system' | 'custom'
 
 export type ThemeMode = 'dark' | 'light'
 export type WidgetSize = 'compact' | 'standard' | 'large'
@@ -135,6 +145,46 @@ export interface AppSettings {
   showNextLesson: boolean
   showCountdown: boolean
   autoLaunch: boolean
+  /** OCR 引擎 */
+  ocrEngine: OcrEngine
+  /** 自定义 OCR 接口地址（http/https），仅 ocrEngine 为 custom 时使用 */
+  ocrEndpoint: string
+  /** 自定义 OCR 接口密钥，可为空 */
+  ocrApiKey: string
+  /** 系统 OCR 识别语言（如 zh-Hans-CN）；空字符串表示自动选择 */
+  ocrLanguage: string
+}
+
+/** 作业白板抽屉的当前状态（不持久化） */
+export interface HomeworkDrawerState {
+  open: boolean
+  /** 当前展示的科目；null 表示由页面自行决定（当前课程或通用白板） */
+  courseId: string | null
+  /** 是否由课程安排自动展示（课程结束后自动收起） */
+  auto: boolean
+  /** 抽屉从挂件下方展开还是（空间不足时）从上方展开 */
+  placement: DrawerPlacement
+}
+
+export type DrawerPlacement = 'down' | 'up'
+
+/** 手写识别（Windows 手写识别器）的可用情况 */
+export interface OcrHandwritingInfo {
+  supported: boolean
+  /** 可用的手写识别语言 ID（LCID），例如中文简体为 2052 */
+  languages: number[]
+  reason: string | null
+}
+
+/** 系统 OCR（Windows.Media.Ocr）与手写识别的可用情况 */
+export interface OcrRuntimeInfo {
+  /** 图片 / 印刷体识别是否可用 */
+  supported: boolean
+  /** 可用的识别语言标签，例如 zh-Hans-CN */
+  languages: string[]
+  reason: string | null
+  /** 手写笔画识别是否可用 */
+  handwriting: OcrHandwritingInfo
 }
 
 /** 运行时环境信息（不持久化），用于在界面上说明平台能力与降级情况 */
@@ -147,6 +197,8 @@ export interface RuntimeInfo {
   shortcuts: Array<{ accelerator: string; description: string; registered: boolean }>
   dataPath: string
   version: string
+  /** OCR 能力（系统内置引擎是否可用） */
+  ocr: OcrRuntimeInfo
 }
 
 /** 主进程广播给所有窗口的完整状态快照 */

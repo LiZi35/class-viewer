@@ -18,7 +18,8 @@ import {
 import {
   createEmptyWhiteboard,
   migrateLegacyWhiteboard,
-  normalizeWhiteboard
+  normalizeWhiteboard,
+  type WhiteboardDataInput
 } from '../../shared/whiteboard'
 import { normalizeSchedule, sortSchedule } from '../../shared/structure'
 import {
@@ -187,7 +188,7 @@ export class AppStore extends EventEmitter<StoreEvents> {
     return this.whiteboard
   }
 
-  setWhiteboard(next: WhiteboardData): WhiteboardData {
+  setWhiteboard(next: WhiteboardDataInput): WhiteboardData {
     this.whiteboard = normalizeWhiteboard(next, this.schedule.courses)
     this.store.set('whiteboard', this.whiteboard)
     this.emit('whiteboard', this.whiteboard)

@@ -4,7 +4,7 @@
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type ElectronApi, type ManagerTab } from '../shared/ipc'
-import type { AppState } from '../shared/types'
+import type { AppState, HomeworkDrawerState } from '../shared/types'
 
 function subscribe<T extends unknown[]>(
   channel: string,
@@ -33,10 +33,21 @@ const api: ElectronApi = {
   clearSchedule: () => ipcRenderer.invoke(IPC.clearSchedule),
 
   saveWhiteboard: (data) => ipcRenderer.invoke(IPC.saveWhiteboard, data),
-  openWhiteboard: (courseId) =>
-    courseId === undefined
-      ? ipcRenderer.invoke(IPC.openWhiteboard)
-      : ipcRenderer.invoke(IPC.openWhiteboard, courseId),
+
+  openHomeworkDrawer: (courseId) => ipcRenderer.invoke(IPC.openHomeworkDrawer, courseId ?? null),
+  closeHomeworkDrawer: () => ipcRenderer.invoke(IPC.closeHomeworkDrawer),
+  toggleHomeworkDrawer: (courseId) =>
+    ipcRenderer.invoke(IPC.toggleHomeworkDrawer, courseId ?? null),
+  getHomeworkDrawerState: () => ipcRenderer.invoke(IPC.getHomeworkDrawerState),
+  onHomeworkDrawerChanged: (listener) =>
+    subscribe<[HomeworkDrawerState]>(IPC.homeworkDrawerChanged, listener),
+
+  ocrRecognizeImage: (imageDataUrl) => ipcRenderer.invoke(IPC.ocrRecognizeImage, imageDataUrl),
+  ocrRecognizeBoard: (request) => ipcRenderer.invoke(IPC.ocrRecognizeBoard, request),
+  ocrRecognizeFile: () => ipcRenderer.invoke(IPC.ocrRecognizeFile),
+  ocrRecognizeClipboard: () => ipcRenderer.invoke(IPC.ocrRecognizeClipboard),
+  refreshOcr: () => ipcRenderer.invoke(IPC.ocrRefresh),
+  copyText: (text) => ipcRenderer.invoke(IPC.copyText, text),
 
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
   resetSettings: () => ipcRenderer.invoke(IPC.resetSettings),
@@ -49,9 +60,7 @@ const api: ElectronApi = {
 
   onStateChanged: (listener) => subscribe<[AppState]>(IPC.stateChanged, listener),
   onSystemResumed: (listener) => subscribe<[]>(IPC.systemResumed, listener),
-  onManagerNavigate: (listener) => subscribe<[ManagerTab]>(IPC.managerNavigate, listener),
-  onWhiteboardSelectBoard: (listener) =>
-    subscribe<[string | null]>(IPC.whiteboardSelectBoard, listener)
+  onManagerNavigate: (listener) => subscribe<[ManagerTab]>(IPC.managerNavigate, listener)
 }
 
 contextBridge.exposeInMainWorld('api', api)

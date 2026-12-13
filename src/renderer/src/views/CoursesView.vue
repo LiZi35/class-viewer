@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 课程编辑：维护课程表上可选择的课程。
- * 每门课可以设置开始时自动展开白板；自习课还会受全局“自习课自动展开白板”控制。
+ * 每门课可以设置开始时自动展示作业白板抽屉；自习课默认也会自动展示。
  */
 import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -52,7 +52,7 @@ async function remove(course: Course): Promise<void> {
 
 async function openWhiteboard(): Promise<void> {
   try {
-    await unwrap(getApi().openWhiteboard())
+    await unwrap(getApi().openHomeworkDrawer())
   } catch (error) {
     ElMessage.error((error as Error).message)
   }
@@ -67,14 +67,14 @@ async function openWhiteboard(): Promise<void> {
         <p>这里维护的是课程“字典”。课程表从这些课程中选择，同一门课可以排在多天多节。</p>
       </div>
       <div class="actions">
-        <el-button :icon="Notebook" @click="openWhiteboard">打开白板</el-button>
+        <el-button :icon="Notebook" @click="openWhiteboard">打开白板抽屉</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreate">添加课程</el-button>
       </div>
     </div>
 
     <el-alert type="info" :closable="false" show-icon>
       <template #title>
-        白板是按课程分开的纯手写画板。在课程上开启“自动展开白板”后，该课开始时会自动打开对应课程的白板。当前有
+        作业白板按科目分页，挂在挂件上以抽屉形式展开。在课程上开启“自动展开白板”后，该课开始时会自动展示对应科目的白板；自习课也会自动展示。当前有
         {{ autoWhiteboardCount }} 门课程已开启自动展开。
       </template>
     </el-alert>

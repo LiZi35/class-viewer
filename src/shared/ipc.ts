@@ -8,8 +8,11 @@ import type {
   AppState,
   Course,
   CourseInput,
+  HomeworkDrawerState,
   Lesson,
   LessonInput,
+  OcrEngine,
+  OcrRuntimeInfo,
   ScheduleEntryInput,
   TimeSlot,
   TimeSlotInput,
@@ -37,8 +40,18 @@ export const IPC = {
   clearSchedule: 'schedule:clear',
 
   saveWhiteboard: 'whiteboard:save',
-  openWhiteboard: 'whiteboard:open',
-  whiteboardSelectBoard: 'whiteboard:select-board',
+  openHomeworkDrawer: 'homework:open-drawer',
+  closeHomeworkDrawer: 'homework:close-drawer',
+  toggleHomeworkDrawer: 'homework:toggle-drawer',
+  getHomeworkDrawerState: 'homework:drawer-state',
+  homeworkDrawerChanged: 'homework:drawer-changed',
+
+  ocrRecognizeImage: 'ocr:recognize-image',
+  ocrRecognizeBoard: 'ocr:recognize-board',
+  ocrRecognizeFile: 'ocr:recognize-file',
+  ocrRecognizeClipboard: 'ocr:recognize-clipboard',
+  ocrRefresh: 'ocr:refresh',
+  copyText: 'clipboard:write-text',
 
   updateSettings: 'settings:update',
   resetSettings: 'settings:reset',
@@ -65,6 +78,31 @@ export const MANAGER_TAB_LABELS: Record<ManagerTab, string> = {
 export type FileActionResult =
   { canceled: true } | { canceled: false; count: number; filePath: string }
 
+/** OCR 识别结果 */
+export interface OcrResult {
+  text: string
+  engine: OcrEngine
+  /** 实际使用的识别方式：手写笔画 / 图片 / 自定义接口 */
+  method: 'handwriting' | 'image' | 'custom'
+  /** 实际使用的识别语言；自定义接口未指定时为 null */
+  language: string | null
+}
+
+/** 手写识别只需要笔画的坐标，颜色 / 粗细对识别没有意义 */
+export interface OcrInkStroke {
+  points: Array<{ x: number; y: number }>
+}
+
+/** 识别一页白板：手写笔画优先用系统手写识别，图片用于印刷体兜底 */
+export interface OcrBoardRequest {
+  /** 渲染好的白板截图（PNG data URL） */
+  image: string
+  strokes: OcrInkStroke[]
+}
+
+/** 从磁盘图片识别：用户取消时返回 canceled */
+export type OcrFileResult = { canceled: true } | ({ canceled: false; fileName: string } & OcrResult)
+
 export interface ElectronApi {
   getState(): Promise<IpcResult<AppState>>
 
@@ -83,9 +121,27 @@ export interface ElectronApi {
   clearSchedule(): Promise<IpcResult<void>>
 
   saveWhiteboard(data: WhiteboardData): Promise<IpcResult<WhiteboardData>>
-  openWhiteboard(courseId?: string | null): Promise<IpcResult<void>>
-  /** 白板窗口已打开时，主进程通知它切换到指定课程的白板（null 为通用白板） */
-  onWhiteboardSelectBoard(listener: (courseId: string | null) => void): () => void
+
+  /** 打开作业白板抽屉；courseId 为 undefined / null 时展示当前课程或上一次的科目 */
+  openHomeworkDrawer(courseId?: string | null): Promise<IpcResult<void>>
+  closeHomeworkDrawer(): Promise<IpcResult<void>>
+  toggleHomeworkDrawer(courseId?: string | null): Promise<IpcResult<void>>
+  getHomeworkDrawerState(): Promise<IpcResult<HomeworkDrawerState>>
+  /** 挂件中订阅抽屉状态变化（展开、收起、自动展示切换科目） */
+  onHomeworkDrawerChanged(listener: (state: HomeworkDrawerState) => void): () => void
+
+  /** 识别渲染进程渲染好的白板图片（PNG data URL） */
+  ocrRecognizeImage(imageDataUrl: string): Promise<IpcResult<OcrResult>>
+  /** 识别一页白板：手写笔画用系统手写识别，失败时用图片 OCR 兜底 */
+  ocrRecognizeBoard(request: OcrBoardRequest): Promise<IpcResult<OcrResult>>
+  /** 选择一张图片文件并识别 */
+  ocrRecognizeFile(): Promise<IpcResult<OcrFileResult>>
+  /** 识别剪贴板中的图片 */
+  ocrRecognizeClipboard(): Promise<IpcResult<OcrResult>>
+  /** 重新检测系统 OCR / 手写识别能力（启动检测失败后可手动重试） */
+  refreshOcr(): Promise<IpcResult<OcrRuntimeInfo>>
+  /** 把文字写入系统剪贴板（挂件窗口没有 Element Plus 提示，复制结果在此完成） */
+  copyText(text: string): Promise<IpcResult<void>>
 
   updateSettings(patch: Partial<AppSettings>): Promise<IpcResult<AppSettings>>
   resetSettings(): Promise<IpcResult<AppSettings>>

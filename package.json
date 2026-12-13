@@ -1,7 +1,7 @@
 {
   "name": "class-viewer",
-  "version": "1.0.0",
-  "description": "教室顶部常驻课程表与手写白板桌面小挂件（Electron + Vue 3 + TypeScript）",
+  "version": "0.1.1",
+  "description": "教室顶部常驻课程表挂件与作业白板抽屉（每个科目一页、支持 OCR；Electron + Vue 3 + TypeScript）",
   "main": "./out/main/index.js",
   "author": "class-viewer",
   "scripts": {

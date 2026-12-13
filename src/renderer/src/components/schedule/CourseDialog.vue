@@ -130,7 +130,7 @@ async function submit(): Promise<void> {
       <el-divider content-position="left">白板</el-divider>
       <el-form-item label="自动展开白板">
         <el-switch v-model="draft.autoExpandWhiteboard" />
-        <span class="hint">这门课开始时自动打开对应课程的手写白板</span>
+        <span class="hint">这门课开始时自动展示作业白板抽屉里的对应科目页</span>
       </el-form-item>
     </el-form>
 

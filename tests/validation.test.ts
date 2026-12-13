@@ -6,9 +6,13 @@ import {
   findConflictsFor,
   isOverlapping,
   lessonInputSchema,
+  ocrBoardRequestSchema,
+  ocrImageDataUrlSchema,
   parseScheduleImport,
-  settingsPatchSchema
+  settingsPatchSchema,
+  whiteboardSchema
 } from '@shared/validation'
+import { OCR_TEXT_MAX } from '@shared/ocr'
 import { DEFAULT_SETTINGS, createSampleSchedule } from '@shared/defaults'
 import { lesson } from './helpers'
 
@@ -85,6 +89,81 @@ describe('settingsPatchSchema', () => {
     expect(settingsPatchSchema.safeParse({ hack: true }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ opacity: 0.1 }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ widgetSize: 'huge' }).success).toBe(false)
+  })
+
+  it('OCR 设置：允许局部更新，拒绝非法引擎与接口地址', () => {
+    expect(
+      settingsPatchSchema.safeParse({
+        ocrEngine: 'custom',
+        ocrEndpoint: 'https://example.com/ocr',
+        ocrApiKey: 'secret',
+        ocrLanguage: 'zh-Hans-CN'
+      }).success
+    ).toBe(true)
+    expect(settingsPatchSchema.safeParse({ ocrEngine: 'other' }).success).toBe(false)
+    expect(settingsPatchSchema.safeParse({ ocrEndpoint: 'ftp://example.com' }).success).toBe(false)
+  })
+
+  it('只传部分字段时不会把其他设置重置为默认值', () => {
+    const parsed = settingsPatchSchema.safeParse({ theme: 'dark' })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) expect(parsed.data).toEqual({ theme: 'dark' })
+  })
+})
+
+describe('白板与 OCR 入参校验', () => {
+  const baseBoard = {
+    courseId: 'course-1',
+    courseName: '数学',
+    strokes: [],
+    updatedAt: '2026-11-23T08:00:00.000Z'
+  }
+  const wrapper = (board: Record<string, unknown>): unknown => ({
+    boards: [{ ...baseBoard, ...board }],
+    updatedAt: '2026-11-23T08:00:00.000Z'
+  })
+
+  it('旧的缺少 OCR 字段的白板仍然合法，新数据可带识别文字', () => {
+    expect(whiteboardSchema.safeParse(wrapper({})).success).toBe(true)
+    expect(
+      whiteboardSchema.safeParse(
+        wrapper({ ocrText: '数学作业：第 3 页', ocrUpdatedAt: '2026-11-23T09:00:00.000Z' })
+      ).success
+    ).toBe(true)
+  })
+
+  it('拒绝超长的 OCR 文字', () => {
+    expect(
+      whiteboardSchema.safeParse(wrapper({ ocrText: 'x'.repeat(OCR_TEXT_MAX + 1) })).success
+    ).toBe(false)
+  })
+
+  it('OCR 图片 data URL 仅接受图片类型', () => {
+    expect(ocrImageDataUrlSchema.safeParse('data:image/png;base64,iVBORw0KGgo=').success).toBe(true)
+    expect(ocrImageDataUrlSchema.safeParse('data:image/jpeg;base64,/9j/4AAQ').success).toBe(true)
+    expect(ocrImageDataUrlSchema.safeParse('data:text/plain;base64,aGVsbG8=').success).toBe(false)
+    expect(ocrImageDataUrlSchema.safeParse('hello').success).toBe(false)
+  })
+
+  it('识别一页白板的入参需要合法截图与笔画', () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo='
+    expect(
+      ocrBoardRequestSchema.safeParse({
+        image,
+        strokes: [{ points: [{ x: 0.1, y: 0.2 }] }]
+      }).success
+    ).toBe(true)
+    expect(ocrBoardRequestSchema.safeParse({ image, strokes: [] }).success).toBe(true)
+    expect(ocrBoardRequestSchema.safeParse({ image, strokes: [{ points: [] }] }).success).toBe(
+      false
+    )
+    expect(ocrBoardRequestSchema.safeParse({ image: 'x', strokes: [] }).success).toBe(false)
+    expect(
+      ocrBoardRequestSchema.safeParse({
+        image,
+        strokes: [{ points: [{ x: 1.5, y: 0 }] }]
+      }).success
+    ).toBe(false)
   })
 })
 
