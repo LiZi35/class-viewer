@@ -119,6 +119,8 @@ export interface WhiteboardBoard {
   ocrText: string
   /** 最近一次 OCR 识别时间（ISO 字符串）；从未识别时为 null */
   ocrUpdatedAt: string | null
+  /** 是否把 OCR 文字作为覆盖层显示在白板画布上（非破坏性，手写笔画仍保留） */
+  ocrOverlay: boolean
   /** ISO 时间字符串 */
   updatedAt: string
 }
@@ -155,18 +157,17 @@ export interface AppSettings {
   ocrLanguage: string
 }
 
-/** 作业白板抽屉的当前状态（不持久化） */
+/**
+ * 桌面作业白板窗口的当前状态（不持久化）。
+ * 字段名沿用之前“抽屉”版本的 IPC 约定，界面已改为停靠在屏幕右半侧的独立白板。
+ */
 export interface HomeworkDrawerState {
   open: boolean
   /** 当前展示的科目；null 表示由页面自行决定（当前课程或通用白板） */
   courseId: string | null
   /** 是否由课程安排自动展示（课程结束后自动收起） */
   auto: boolean
-  /** 抽屉从挂件下方展开还是（空间不足时）从上方展开 */
-  placement: DrawerPlacement
 }
-
-export type DrawerPlacement = 'down' | 'up'
 
 /** 手写识别（Windows 手写识别器）的可用情况 */
 export interface OcrHandwritingInfo {

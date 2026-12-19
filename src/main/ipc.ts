@@ -96,7 +96,7 @@ export function registerIpcHandlers(ctrl: AppController, ocr: OcrService): void 
     ctrl.saveWhiteboard(data)
   )
 
-  // ---- 作业白板抽屉 ----
+  // ---- 桌面作业白板（沿用原抽屉 IPC 名称） ----
   // preload 总会传入参数（未指定科目时传 null），因此这里用非可选元组
   const courseIdArg = z.string().min(1).max(64).nullable()
   handle(ctrl, IPC.openHomeworkDrawer, z.tuple([courseIdArg]), (_e, courseId) =>
@@ -114,8 +114,7 @@ export function registerIpcHandlers(ctrl: AppController, ocr: OcrService): void 
       ctrl.homeworkDrawerState ?? {
         open: false,
         courseId: null,
-        auto: false,
-        placement: 'down'
+        auto: false
       }
   )
 

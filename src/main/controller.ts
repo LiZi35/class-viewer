@@ -36,11 +36,13 @@ import type { WhiteboardDataInput } from '../shared/whiteboard'
 import { applyAutoLaunch, getAutoLaunchSupport, readAutoLaunch } from './services/autoLaunch'
 import { getWindowPositioning } from './services/platform'
 import type { WidgetWindow } from './windows/widget'
+import type { WhiteboardWindow } from './windows/whiteboard'
 import type { ManagerWindow } from './windows/manager'
 import type { ShortcutStatus } from './shortcuts'
 
 export class AppController {
   widget!: WidgetWindow
+  whiteboard!: WhiteboardWindow
   manager!: ManagerWindow
   trayAvailable = false
   shortcuts: ShortcutStatus[] = []
@@ -280,30 +282,36 @@ export class AppController {
     this.store.setSchedule({ ...this.store.getSchedule(), lessons: [] })
   }
 
-  /* ---------------- 作业白板抽屉 ---------------- */
+  /* ---------------- 桌面作业白板 ---------------- */
 
   saveWhiteboard(data: WhiteboardDataInput): WhiteboardData {
     return this.store.setWhiteboard({ ...data, updatedAt: new Date().toISOString() })
   }
 
-  /** 手动展开抽屉；courseId 为 null 时由界面决定展示哪一页 */
-  openHomeworkDrawer(courseId: string | null = null): void {
-    this.widget?.openHomeworkDrawer(courseId, false)
+  /** 手动或自动展开右半屏白板；courseId 为 null 时由界面决定展示哪一页 */
+  openHomeworkDrawer(courseId: string | null = null, auto = false): void {
+    if (!this.widget?.isVisible) this.widget?.show()
+    this.whiteboard?.open(courseId, auto, this.widget?.barBounds ?? null)
     this.notifyChange()
   }
 
   closeHomeworkDrawer(): void {
-    this.widget?.closeHomeworkDrawer()
+    this.whiteboard?.close()
+    this.notifyChange()
+  }
+
+  /** 白板窗口被系统关闭（Alt+F4 等）后刷新托盘与挂件；窗口内部已经完成状态收尾 */
+  notifyHomeworkWindowClosed(): void {
     this.notifyChange()
   }
 
   toggleHomeworkDrawer(courseId: string | null = null): void {
-    this.widget?.toggleHomeworkDrawer(courseId)
-    this.notifyChange()
+    if (this.homeworkDrawerState?.open) this.closeHomeworkDrawer()
+    else this.openHomeworkDrawer(courseId, false)
   }
 
   get homeworkDrawerState(): HomeworkDrawerState | null {
-    return this.widget?.homeworkDrawerState ?? null
+    return this.whiteboard?.state ?? null
   }
 
   /**
@@ -316,7 +324,7 @@ export class AppController {
     const schedule = this.store.getSchedule()
     const lesson = findCurrentLessonForDate(schedule.lessons, now)
     const key = lesson ? `${localDateKey(now)}:${lesson.id}` : null
-    const drawer = this.widget?.homeworkDrawerState
+    const drawer = this.homeworkDrawerState
 
     // 挂件被用户隐藏时不打扰；等挂件再次显示后（下一轮检查）照常自动展示
     if (lesson && this.widget?.isVisible && key !== this.autoHomeworkKey) {
@@ -326,19 +334,14 @@ export class AppController {
       })
       if (shouldShow) {
         this.autoHomeworkKey = key
-        this.widget.openHomeworkDrawer(
-          findCourseForLesson(lesson, schedule.courses)?.id ?? null,
-          true
-        )
-        this.notifyChange()
+        this.openHomeworkDrawer(findCourseForLesson(lesson, schedule.courses)?.id ?? null, true)
         return { opened: true, closed: false }
       }
     }
 
     if (drawer?.open && drawer.auto && (!lesson || key !== this.autoHomeworkKey)) {
-      this.widget.closeHomeworkDrawer()
+      this.closeHomeworkDrawer()
       this.autoHomeworkKey = null
-      this.notifyChange()
       return { opened: false, closed: true }
     }
     return { opened: false, closed: false }
@@ -370,10 +373,14 @@ export class AppController {
   }
 
   private applySettingsSideEffects(next: AppSettings, prev: AppSettings): void {
-    if (next.alwaysOnTop !== prev.alwaysOnTop) this.widget?.applyAlwaysOnTop(next.alwaysOnTop)
+    if (next.alwaysOnTop !== prev.alwaysOnTop) {
+      this.widget?.applyAlwaysOnTop(next.alwaysOnTop)
+      this.whiteboard?.applyAlwaysOnTop(next.alwaysOnTop)
+    }
     if (next.widgetSize !== prev.widgetSize) this.widget?.applySize(next.widgetSize)
     if (next.theme !== prev.theme) {
       this.manager?.applyTheme(next.theme)
+      this.whiteboard?.applyTheme()
     }
   }
 
@@ -384,11 +391,13 @@ export class AppController {
   }
 
   toggleWidget(): void {
+    if (this.widget.isVisible) this.closeHomeworkDrawer()
     this.widget.toggle()
     this.listeners.forEach((fn) => fn())
   }
 
   hideWidget(): void {
+    this.closeHomeworkDrawer()
     this.widget.hide()
     this.listeners.forEach((fn) => fn())
   }
@@ -400,6 +409,10 @@ export class AppController {
 
   /** 只接受来自本应用窗口的 IPC 调用 */
   isTrustedSender(contents: Electron.WebContents): boolean {
-    return contents === this.widget?.win.webContents || contents === this.manager?.webContents
+    return (
+      contents === this.widget?.win.webContents ||
+      contents === this.whiteboard?.webContents ||
+      contents === this.manager?.webContents
+    )
   }
 }

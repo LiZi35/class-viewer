@@ -1,12 +1,11 @@
 /**
  * 顶部常驻挂件窗口：无边框、透明、置顶、不在任务栏显示。
- * 作业白板不再单独开窗口，而是作为“抽屉”从挂件下方展开：窗口临时变高，
- * 抽屉收起后再恢复成挂件高度。拖动、置顶、位置持久化都沿用挂件本身。
+ * 作业白板已改为独立的右半屏窗口，挂件本身始终只保持卡片高度与宽度。
  *
  * 拖动通过 CSS `-webkit-app-region: drag` 由系统原生实现，本模块负责位置持久化与多显示器适配。
  */
 import { BrowserWindow, screen } from 'electron'
-import type { HomeworkDrawerState, WidgetSize } from '../../shared/types'
+import type { WidgetSize } from '../../shared/types'
 import type { AppStore } from '../services/store'
 import { hardenWebContents, loadRendererPage, secureWebPreferences } from './common'
 import { isNativeWayland } from '../services/platform'
@@ -19,10 +18,6 @@ import {
   type Rect,
   type Size
 } from './bounds'
-import { barFromWindow, computeDrawerLayout } from '../../shared/layout'
-import { IPC } from '../../shared/ipc'
-
-const DRAWER_ANIMATION_MS = 220
 
 function displaySnapshot(): { displays: DisplayLike[]; primary: DisplayLike } {
   return {
@@ -34,18 +29,11 @@ function displaySnapshot(): { displays: DisplayLike[]; primary: DisplayLike } {
 export class WidgetWindow {
   readonly win: BrowserWindow
   private saveTimer: NodeJS.Timeout | null = null
-  private closeTimer: NodeJS.Timeout | null = null
   /** 程序自身调整位置时不写回存储，避免把“临时修正”的位置当成用户选择 */
   private suppressSave = false
   private allowClose = false
-  /** 挂件卡片（不含抽屉）在屏幕上的矩形；拖动与位置持久化都以它为准 */
+  /** 挂件卡片在屏幕上的矩形；拖动与位置持久化都以它为准 */
   private bar: Rect
-  private drawer: HomeworkDrawerState = {
-    open: false,
-    courseId: null,
-    auto: false,
-    placement: 'down'
-  }
 
   constructor(
     private readonly store: AppStore,
@@ -106,8 +94,9 @@ export class WidgetWindow {
     return this.win.isVisible()
   }
 
-  get homeworkDrawerState(): HomeworkDrawerState {
-    return { ...this.drawer }
+  /** 挂件卡片矩形：白板窗口选屏与右半屏定位都以此为准 */
+  get barBounds(): Rect {
+    return { ...this.bar }
   }
 
   show(): void {
@@ -116,7 +105,6 @@ export class WidgetWindow {
   }
 
   hide(): void {
-    this.collapseDrawer(true)
     this.win.hide()
   }
 
@@ -130,87 +118,6 @@ export class WidgetWindow {
     this.allowClose = true
     this.clearTimers()
     if (!this.win.isDestroyed()) this.win.destroy()
-  }
-
-  /* ------------------------------ 作业白板抽屉 ------------------------------ */
-
-  /**
-   * 展开抽屉。courseId 为 null 时由渲染进程决定展示哪一页（当前课程或通用白板）；
-   * auto 表示由课程安排自动展示，课程结束后会自动收起。
-   */
-  openHomeworkDrawer(courseId: string | null = null, auto = false): void {
-    if (!this.win.isVisible()) this.show()
-    this.ensureOnScreen()
-    if (this.closeTimer) {
-      clearTimeout(this.closeTimer)
-      this.closeTimer = null
-    }
-    const wasOpen = this.drawer.open
-    this.drawer = { open: true, courseId, auto, placement: this.drawer.placement }
-    if (!wasOpen) this.applyDrawerBounds()
-    this.sendDrawerState()
-  }
-
-  closeHomeworkDrawer(): void {
-    if (!this.drawer.open) return
-    this.collapseDrawer(false)
-  }
-
-  toggleHomeworkDrawer(courseId: string | null = null): void {
-    if (this.drawer.open) this.closeHomeworkDrawer()
-    else this.openHomeworkDrawer(courseId, false)
-  }
-
-  /** 收起抽屉并（可选）立即恢复窗口高度 */
-  private collapseDrawer(immediate: boolean): void {
-    if (this.closeTimer) {
-      clearTimeout(this.closeTimer)
-      this.closeTimer = null
-    }
-    if (this.drawer.open) {
-      this.drawer = { open: false, courseId: null, auto: false, placement: this.drawer.placement }
-      this.sendDrawerState()
-    }
-    if (immediate) {
-      this.shrinkToBar()
-      return
-    }
-    // 等抽屉滑出动画结束后再缩小窗口，避免内容被瞬间裁掉
-    this.closeTimer = setTimeout(() => {
-      this.closeTimer = null
-      this.shrinkToBar()
-    }, DRAWER_ANIMATION_MS)
-  }
-
-  private sendDrawerState(): void {
-    if (this.win.isDestroyed()) return
-    this.win.webContents.send(IPC.homeworkDrawerChanged, this.homeworkDrawerState)
-  }
-
-  private applyDrawerBounds(): void {
-    const area = screen.getDisplayMatching(this.bar).workArea
-    const layout = computeDrawerLayout(this.bar, area)
-    this.drawer = { ...this.drawer, placement: layout.placement }
-    this.setBoundsSilently(layout.bounds)
-    // 展开方向可能因为靠近屏幕边缘而变化，通知渲染进程调整布局
-    this.sendDrawerState()
-  }
-
-  private shrinkToBar(): void {
-    this.drawer = { ...this.drawer, placement: 'down' }
-    this.setBoundsSilently({ ...this.bar, width: this.barSize.width, height: this.barSize.height })
-  }
-
-  private get barSize(): Size {
-    return WIDGET_SIZES[this.store.getSettings().widgetSize]
-  }
-
-  /** 窗口被拖动后，按抽屉展开方向反推卡片矩形 */
-  private syncBarFromWindow(): void {
-    const bounds = this.win.getBounds()
-    const size = this.barSize
-    this.bar = barFromWindow(bounds, size.height, this.drawer.placement)
-    this.bar.width = size.width
   }
 
   /* ------------------------------ 尺寸与位置 ------------------------------ */
@@ -229,8 +136,7 @@ export class WidgetWindow {
     const { displays, primary } = displaySnapshot()
     const resolved = resolveWidgetPosition(pos, next, displays, primary)
     this.bar = { ...resolved, ...next }
-    if (this.drawer.open) this.applyDrawerBounds()
-    else this.setBoundsSilently(this.bar)
+    this.setBoundsSilently(this.bar)
     this.store.setWidgetPosition(resolved)
   }
 
@@ -243,19 +149,26 @@ export class WidgetWindow {
     const resized = this.bar.width !== size.width || this.bar.height !== size.height
     if (!moved && !resized) return
     this.bar = { ...pos, ...size }
-    // 展开中按新的位置重新计算抽屉高度：挂件靠近屏幕边缘时需要翻到上方
-    if (this.drawer.open) this.applyDrawerBounds()
-    else this.setBoundsSilently(this.bar)
+    this.setBoundsSilently(this.bar)
   }
 
   resetPosition(): void {
-    this.collapseDrawer(true)
     const size = this.barSize
     const pos = defaultPosition(screen.getPrimaryDisplay(), size)
     this.bar = { ...pos, ...size }
     this.setBoundsSilently(this.bar)
     this.store.setWidgetPosition(null)
     this.show()
+  }
+
+  private get barSize(): Size {
+    return WIDGET_SIZES[this.store.getSettings().widgetSize]
+  }
+
+  private syncBarFromWindow(): void {
+    const bounds = this.win.getBounds()
+    const size = this.barSize
+    this.bar = { x: bounds.x, y: bounds.y, width: size.width, height: size.height }
   }
 
   private setBoundsSilently(bounds: Rect): void {
@@ -267,9 +180,7 @@ export class WidgetWindow {
 
   private clearTimers(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer)
-    if (this.closeTimer) clearTimeout(this.closeTimer)
     this.saveTimer = null
-    this.closeTimer = null
   }
 
   private scheduleSavePosition(): void {
@@ -279,8 +190,6 @@ export class WidgetWindow {
     this.saveTimer = setTimeout(() => {
       if (this.win.isDestroyed()) return
       this.store.setWidgetPosition({ x: this.bar.x, y: this.bar.y })
-      // 拖动结束后按新位置重新适配抽屉：靠近屏幕底部时改为向上展开
-      if (this.drawer.open && !this.suppressSave) this.applyDrawerBounds()
     }, 400)
   }
 }

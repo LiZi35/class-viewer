@@ -39,7 +39,7 @@ export function createTray(ctrl: AppController, iconPath: string, onQuit: () => 
       },
       { label: '课程管理…', click: () => ctrl.openManager('week') },
       {
-        label: ctrl.homeworkDrawerState?.open ? '收起作业白板' : '作业白板抽屉…',
+        label: ctrl.homeworkDrawerState?.open ? '收起作业白板' : '打开右半屏作业白板…',
         click: () => ctrl.toggleHomeworkDrawer()
       },
       { label: '设置…', click: () => ctrl.openManager('settings') },

@@ -70,7 +70,7 @@ async function openWhiteboard(): Promise<void> {
         <h1>课程管理</h1>
         <p class="summary">{{ summary }}</p>
       </div>
-      <el-button :icon="Notebook" @click="openWhiteboard">打开白板抽屉</el-button>
+      <el-button :icon="Notebook" @click="openWhiteboard">打开右半屏白板</el-button>
     </header>
 
     <el-alert

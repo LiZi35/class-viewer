@@ -95,13 +95,14 @@ const showCountdown = computed(() => props.settings.showCountdown && target.valu
 .status-label,
 .status-sub {
   font-size: 0.8em;
+  line-height: 1.15;
   color: var(--ink-soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .status-main {
-  margin: 0.12em 0;
+  margin: 0.02em 0;
   font-size: 1.75em;
   font-weight: 600;
   line-height: 1;

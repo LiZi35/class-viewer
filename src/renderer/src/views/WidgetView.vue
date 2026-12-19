@@ -2,7 +2,7 @@
 /**
  * 顶部挂件：时钟 | 当天全部课程 | 倒计时与下一节 | 操作按钮。
  * 整张卡片是拖动区域（-webkit-app-region: drag），按钮区域排除在外。
- * 作业白板不再是独立窗口，而是作为抽屉从卡片下方展开（窗口由主进程临时加高）。
+ * 作业白板是独立的右半屏窗口，挂件按钮只负责打开 / 收起白板并显示激活状态。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -17,7 +17,6 @@ import { getApi, unwrap } from '@renderer/api'
 import ClockPanel from '@renderer/components/widget/ClockPanel.vue'
 import TodayStrip from '@renderer/components/widget/TodayStrip.vue'
 import StatusPanel from '@renderer/components/widget/StatusPanel.vue'
-import HomeworkDrawer from '@renderer/components/whiteboard/HomeworkDrawer.vue'
 
 const { now, status, teachingWeek } = useCurrentLesson()
 const { settings } = storeToRefs(useSettingsStore())
@@ -26,8 +25,7 @@ const schedule = useScheduleStore()
 const CLOSED_DRAWER: HomeworkDrawerState = {
   open: false,
   courseId: null,
-  auto: false,
-  placement: 'down'
+  auto: false
 }
 const drawer = ref<HomeworkDrawerState>({ ...CLOSED_DRAWER })
 const barHeight = computed(() => WIDGET_SIZES[settings.value.widgetSize].height)
@@ -41,9 +39,6 @@ function hide(): void {
 }
 function toggleHomeworkDrawer(): void {
   void getApi().toggleHomeworkDrawer()
-}
-function closeDrawer(): void {
-  void getApi().closeHomeworkDrawer()
 }
 
 onMounted(() => {
@@ -61,11 +56,7 @@ onBeforeUnmount(() => stopDrawerEvent?.())
 </script>
 
 <template>
-  <div
-    class="widget-shell"
-    :class="{ 'is-up': drawer.placement === 'up', 'is-drawer-open': drawer.open }"
-    :style="{ '--bar-height': `${barHeight}px` }"
-  >
+  <div class="widget-shell" :style="{ '--bar-height': `${barHeight}px` }">
     <main class="widget" :class="`phase-${status.phase}`">
       <ClockPanel :now="now" :teaching-week="teachingWeek" />
       <span class="widget-divider" />
@@ -106,10 +97,6 @@ onBeforeUnmount(() => stopDrawerEvent?.())
         </button>
       </nav>
     </main>
-
-    <Transition name="drawer">
-      <HomeworkDrawer v-if="drawer.open" :state="drawer" @close="closeDrawer" />
-    </Transition>
   </div>
 </template>
 
@@ -121,10 +108,6 @@ onBeforeUnmount(() => stopDrawerEvent?.())
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-}
-/* 挂件靠近屏幕底部时抽屉向上展开：卡片放到最下面 */
-.widget-shell.is-up {
-  flex-direction: column-reverse;
 }
 .widget {
   position: relative;

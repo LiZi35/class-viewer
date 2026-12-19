@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { ElectronApi } from '@shared/ipc'
-import type { AppState, Course, HomeworkDrawerState, Lesson } from '@shared/types'
+import type { AppState, HomeworkDrawerState, Lesson } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
 import { createEmptyWhiteboard } from '@shared/whiteboard'
 import { connectAppState } from '@renderer/stores/sync'
@@ -21,8 +21,7 @@ const LESSONS: Lesson[] = [
 const CLOSED_DRAWER: HomeworkDrawerState = {
   open: false,
   courseId: null,
-  auto: false,
-  placement: 'down'
+  auto: false
 }
 
 function makeState(lessons: Lesson[]): AppState {
@@ -225,7 +224,7 @@ describe('WidgetView', () => {
     expect(w.find('.widget-btn.is-warning').exists()).toBe(true)
   })
 
-  it('点击作业白板按钮请求切换抽屉；主进程广播后抽屉展开并显示科目页', async () => {
+  it('点击作业白板按钮请求切换右半屏白板；广播打开后按钮显示激活状态', async () => {
     const w = await mountAt('2026-11-23T08:30:00')
     const button = w
       .findAll('.widget-btn')
@@ -235,72 +234,16 @@ describe('WidgetView', () => {
     expect(window.api.toggleHomeworkDrawer).toHaveBeenCalled()
 
     expect(w.find('.homework-drawer').exists()).toBe(false)
-    emitDrawer({ open: true, courseId: null, auto: true, placement: 'down' })
+    emitDrawer({ open: true, courseId: null, auto: true })
     await flushPromises()
 
-    const drawer = w.find('.homework-drawer')
-    expect(drawer.exists()).toBe(true)
-    expect(drawer.text()).toContain('作业白板')
-    expect(drawer.text()).toContain('课程自动展示')
-    // 课程表为空时只有通用白板一页
-    expect(drawer.findAll('.page-item')).toHaveLength(1)
-    expect(drawer.find('.page-item').text()).toContain('通用白板')
-  })
+    // 白板换成独立右半屏窗口后，不再往挂件卡片里塞入画布或页签
+    expect(button!.classes()).toContain('is-active')
+    expect(button!.attributes('aria-pressed')).toBe('true')
+    expect(w.find('.homework-drawer').exists()).toBe(false)
 
-  it('抽屉为每个科目显示独立一页，可切换科目', async () => {
-    const w = await mountAt('2026-11-23T08:30:00')
-    const math: Course = {
-      id: 'c-math',
-      name: '数学',
-      teacher: '李老师',
-      room: '301',
-      color: '#4F8EF7',
-      note: '',
-      autoExpandWhiteboard: false
-    }
-    const english: Course = {
-      id: 'c-en',
-      name: '英语',
-      teacher: '陈老师',
-      room: '302',
-      color: '#2BB673',
-      note: '',
-      autoExpandWhiteboard: false
-    }
-    emitState({
-      ...makeState(LESSONS),
-      schedule: {
-        semesterStart: '2026-09-01',
-        timeSlots: [],
-        courses: [math, english],
-        lessons: LESSONS
-      }
-    })
+    emitDrawer({ open: false, courseId: null, auto: false })
     await flushPromises()
-
-    // 自动展示时主进程指定“英语”，抽屉直接打开该科目页
-    emitDrawer({ open: true, courseId: english.id, auto: true, placement: 'down' })
-    await flushPromises()
-    const items = w.findAll('.page-item')
-    expect(items).toHaveLength(3) // 通用白板 + 数学 + 英语
-    expect(w.find('.board-page').text()).toBe('英语')
-
-    const mathPage = items.find((item) => item.text().includes('数学'))
-    expect(mathPage).toBeTruthy()
-    await mathPage!.trigger('click')
-    expect(w.find('.board-page').text()).toBe('数学')
-  })
-
-  it('抽屉的关闭按钮与 Esc 都会请求主进程收起', async () => {
-    const w = await mountAt('2026-11-23T08:30:00')
-    emitDrawer({ open: true, courseId: null, auto: false, placement: 'down' })
-    await flushPromises()
-
-    await w.find('.drawer-btn.is-close').trigger('click')
-    expect(window.api.closeHomeworkDrawer).toHaveBeenCalledTimes(1)
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    await flushPromises()
-    expect(window.api.closeHomeworkDrawer).toHaveBeenCalledTimes(2)
+    expect(button!.classes()).not.toContain('is-active')
   })
 })

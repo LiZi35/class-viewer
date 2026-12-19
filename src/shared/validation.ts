@@ -156,6 +156,7 @@ const whiteboardBoardSchema = z.object({
   // 旧数据没有 OCR 字段，缺省为空
   ocrText: z.string().max(LIMITS.ocrTextMax).optional(),
   ocrUpdatedAt: z.string().min(1).max(40).nullable().optional(),
+  ocrOverlay: z.boolean().optional(),
   updatedAt: z.string().min(1).max(40)
 })
 

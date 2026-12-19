@@ -9,6 +9,7 @@ import { AppStore } from './services/store'
 import { AppController } from './controller'
 import { OcrService } from './services/ocr'
 import { WidgetWindow } from './windows/widget'
+import { WhiteboardWindow } from './windows/whiteboard'
 import { ManagerWindow } from './windows/manager'
 import { registerIpcHandlers } from './ipc'
 import { createTray } from './tray'
@@ -60,6 +61,7 @@ function bootstrap(): void {
     quitting = true
     stopHomeworkAutoShow?.()
     ctrl?.widget.destroy()
+    ctrl?.whiteboard?.destroy()
     ctrl?.manager.destroy()
     app.quit()
   }
@@ -81,6 +83,16 @@ function bootstrap(): void {
 
     // 先尝试创建托盘，再决定挂件是否需要在任务栏显示（托盘不可用时作为恢复入口）
     controller.widget = new WidgetWindow(store, { showInTaskbar: false })
+    controller.whiteboard = new WhiteboardWindow(
+      () => store.getSettings().theme,
+      () => store.getSettings().alwaysOnTop,
+      icon
+    )
+    controller.whiteboard.onClosedByUser = () => controller.notifyHomeworkWindowClosed()
+    // 挂件被系统关闭（等同于隐藏）时，与手动隐藏保持一致，一并向右半屏白板发出收起
+    controller.widget.win.on('hide', () => {
+      if (controller.homeworkDrawerState?.open) controller.closeHomeworkDrawer()
+    })
     tray = createTray(controller, icon, quit)
     controller.trayAvailable = tray !== null
     if (!tray) controller.widget.win.setSkipTaskbar(false)
@@ -98,7 +110,7 @@ function bootstrap(): void {
       },
       {
         accelerator: 'CommandOrControl+Alt+B',
-        description: '显示 / 隐藏作业白板抽屉',
+        description: '显示 / 隐藏作业白板',
         run: () => controller.toggleHomeworkDrawer()
       }
     ])
@@ -112,8 +124,11 @@ function bootstrap(): void {
       .then(() => controller.broadcast())
       .catch((error) => console.warn('[ocr] 初始化检测失败', error))
 
-    // 显示器插拔、分辨率或缩放变化：确保挂件仍在可见区域内
-    const onDisplayChange = (): void => controller.widget.ensureOnScreen()
+    // 显示器插拔、分辨率或缩放变化：确保挂件可见，展开的白板继续贴住右半屏
+    const onDisplayChange = (): void => {
+      controller.widget.ensureOnScreen()
+      controller.whiteboard.ensureOnScreen(controller.widget.barBounds)
+    }
     screen.on('display-added', onDisplayChange)
     screen.on('display-removed', onDisplayChange)
     screen.on('display-metrics-changed', onDisplayChange)
@@ -142,6 +157,7 @@ function bootstrap(): void {
     quitting = true
     stopHomeworkAutoShow?.()
     ctrl?.widget.destroy()
+    ctrl?.whiteboard?.destroy()
   })
 
   app.on('will-quit', () => {

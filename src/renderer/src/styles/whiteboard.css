@@ -1,0 +1,24 @@
+/* 独立右半屏白板窗口：参考图式的深灰极简画布，整窗铺满 */
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #343434;
+}
+
+body {
+  color: #f2f2f2;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: rgba(11, 118, 88, 0.5);
+}

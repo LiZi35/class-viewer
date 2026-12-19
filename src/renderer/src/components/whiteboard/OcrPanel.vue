@@ -3,17 +3,21 @@
  * 文字识别（OCR）面板：识别当前页的手写内容、磁盘图片或剪贴板图片，
  * 识别结果保存在这一页（可手动修正、复制），跨重启仍然保留。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { CopyDocument, Picture, Scissor } from '@element-plus/icons-vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { CopyDocument, Monitor, Picture, Scissor } from '@element-plus/icons-vue'
 import type { WhiteboardBoard } from '@shared/types'
 import type { OcrResult } from '@shared/ipc'
 import { OCR_TEXT_MAX } from '@shared/ocr'
-import { unwrap, getApi } from '@renderer/api'
+import { unwrap, getApi, plain } from '@renderer/api'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { dayjs } from '@renderer/utils/date'
 
 const props = defineProps<{
   board: WhiteboardBoard | null
+  /** 全部科目页：用于把各科 OCR 文字汇总到同一块白板 */
+  allBoards?: WhiteboardBoard[]
+  /** 当前页面标识；切换页面后清掉上一页的本地临时引用 */
+  pageKey?: string
   snapshot: () => string | null
   ensureBoard: () => WhiteboardBoard | null
 }>()
@@ -26,6 +30,17 @@ const runtime = computed(() => settingsStore.runtime)
 /** 本页刚刚创建（父组件尚未拿到新 prop）时先记在这里 */
 const localBoard = ref<WhiteboardBoard | null>(null)
 const currentBoard = computed(() => props.board ?? localBoard.value)
+watch([() => props.pageKey, () => props.board], ([pageKey, board], [oldPageKey]) => {
+  if (pageKey !== oldPageKey || board) localBoard.value = null
+})
+const boardList = computed(() => {
+  if (props.allBoards?.length) return props.allBoards
+  return currentBoard.value ? [currentBoard.value] : []
+})
+const hasAnyText = computed(() => boardList.value.some((item) => item.ocrText.trim()))
+const overlayActive = computed(() =>
+  boardList.value.some((item) => item.ocrOverlay && item.ocrText.trim())
+)
 
 const busy = ref(false)
 const error = ref('')
@@ -72,12 +87,24 @@ function refreshCapability(): void {
 function applyResult(text: string): boolean {
   const board = ensureCurrentBoard()
   if (!board) return false
+  const overlayWasActive = overlayActive.value
   const now = new Date().toISOString()
   board.ocrText = text.slice(0, OCR_TEXT_MAX)
   board.ocrUpdatedAt = now
   board.updatedAt = now
+  if (!board.ocrText.trim()) {
+    board.ocrOverlay = false
+    clearOverlayIfNoText()
+  } else if (overlayWasActive) {
+    board.ocrOverlay = true
+  }
   emit('change')
   return true
+}
+
+function clearOverlayIfNoText(): void {
+  if (boardList.value.some((item) => item.ocrText.trim())) return
+  for (const item of boardList.value) item.ocrOverlay = false
 }
 
 async function run(task: () => Promise<void>): Promise<void> {
@@ -107,12 +134,10 @@ function recognizePage(): void {
       error.value = '这一页还没有手写内容，先写点东西再识别'
       return
     }
-    const result = await unwrap(
-      getApi().ocrRecognizeBoard({
-        image: dataUrl,
-        strokes: currentBoard.value?.strokes ?? []
-      })
-    )
+    // 笔画来自 Pinia 的响应式数组（Vue Proxy），必须先转成普通对象再走 IPC，
+    // 否则结构化克隆会抛出 “An object could not be cloned.”
+    const strokes = plain(currentBoard.value?.strokes ?? [])
+    const result = await unwrap(getApi().ocrRecognizeBoard({ image: dataUrl, strokes }))
     if (applyResult(result.text)) {
       notice.value = `已识别 ${result.text.length} 个字（${methodLabel(result)}）`
     }
@@ -140,7 +165,26 @@ function onInput(event: Event): void {
   const board = ensureCurrentBoard()
   if (!board) return
   board.ocrText = (event.target as HTMLTextAreaElement).value.slice(0, OCR_TEXT_MAX)
+  if (!board.ocrText.trim()) {
+    board.ocrOverlay = false
+    clearOverlayIfNoText()
+  }
   emit('change')
+}
+
+/** 把所有科目的 OCR 文字汇总成文字层覆盖到白板，并隐藏当前页笔迹；再次点击取消覆盖 */
+function toggleOverlay(): void {
+  if (!hasAnyText.value) return
+  const next = !overlayActive.value
+  const now = new Date().toISOString()
+  for (const board of boardList.value) {
+    board.ocrOverlay = next
+    board.updatedAt = now
+  }
+  emit('change')
+  notice.value = next
+    ? '已覆盖到白板，已汇总全部科目，白板笔迹已自动隐藏'
+    : '已取消白板覆盖，已恢复手写笔迹'
 }
 
 function copy(): void {
@@ -167,6 +211,8 @@ function clearText(): void {
   textArmed.value = false
   board.ocrText = ''
   board.ocrUpdatedAt = null
+  board.ocrOverlay = false
+  clearOverlayIfNoText()
   board.updatedAt = new Date().toISOString()
   emit('change')
 }
@@ -241,6 +287,24 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <button
+      type="button"
+      class="ocr-overlay-btn"
+      :class="{ active: overlayActive }"
+      :disabled="!hasAnyText || busy"
+      :aria-pressed="overlayActive"
+      :title="
+        overlayActive
+          ? '取消白板上的 OCR 文字覆盖层并恢复手写笔迹'
+          : '把所有科目的 OCR 文字汇总到白板画布上并隐藏笔迹'
+      "
+      @click="toggleOverlay"
+    >
+      <Monitor />
+      <span>{{ overlayActive ? '取消白板覆盖' : '覆盖到白板' }}</span>
+    </button>
+    <p class="ocr-overlay-note">覆盖时会汇总所有科目的识别文字，并自动隐藏白板笔迹</p>
+
     <footer class="ocr-foot">
       <button
         type="button"
@@ -260,9 +324,9 @@ onBeforeUnmount(() => {
         {{ textArmed ? '确认清空文字' : '清空文字' }}
       </button>
       <span v-if="busy" class="ocr-status">识别中…</span>
-      <span v-else-if="error" class="ocr-status is-error">{{ error }}</span>
       <span v-else-if="notice" class="ocr-status is-ok">{{ notice }}</span>
     </footer>
+    <p v-if="error && !busy" class="ocr-error" role="alert">{{ error }}</p>
   </aside>
 </template>
 
@@ -370,6 +434,52 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--drawer-accent);
   outline-offset: -1px;
 }
+.ocr-overlay-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--drawer-accent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--drawer-accent-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.ocr-overlay-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.ocr-overlay-btn:hover:not(:disabled) {
+  background: var(--drawer-accent-soft);
+}
+.ocr-overlay-btn.active {
+  background: var(--drawer-accent);
+  color: #ffffff;
+}
+.ocr-overlay-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ocr-overlay-btn:focus-visible {
+  outline: 2px solid var(--drawer-accent);
+  outline-offset: 2px;
+}
+.ocr-overlay-note {
+  flex: none;
+  margin: -2px 0 0;
+  color: var(--drawer-muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
 .ocr-meta {
   display: flex;
   align-items: center;
@@ -420,11 +530,24 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ocr-status.is-error {
-  color: #e5484d;
-}
 .ocr-status.is-ok {
   color: var(--drawer-accent-ink);
+}
+/* 错误完整显示（不截断）并可选中复制，便于定位问题 */
+.ocr-error {
+  flex: none;
+  max-height: 96px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(229, 72, 77, 0.08);
+  color: #e5484d;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-y: auto;
+  user-select: text;
 }
 @media (max-width: 1100px) {
   .ocr-panel {

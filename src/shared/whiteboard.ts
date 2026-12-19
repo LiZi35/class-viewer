@@ -26,6 +26,7 @@ export function createEmptyBoard(courseId: string | null, courseName: string): W
     strokes: [],
     ocrText: '',
     ocrUpdatedAt: null,
+    ocrOverlay: false,
     updatedAt: new Date().toISOString()
   }
 }
@@ -63,9 +64,13 @@ export function ensureBoard(
 }
 
 /** 写入 / 校验时允许旧数据缺少 OCR 字段 */
-export interface WhiteboardBoardInput extends Omit<WhiteboardBoard, 'ocrText' | 'ocrUpdatedAt'> {
+export interface WhiteboardBoardInput extends Omit<
+  WhiteboardBoard,
+  'ocrText' | 'ocrUpdatedAt' | 'ocrOverlay'
+> {
   ocrText?: string
   ocrUpdatedAt?: string | null
+  ocrOverlay?: boolean
 }
 
 export interface WhiteboardDataInput {
@@ -105,12 +110,15 @@ export function normalizeWhiteboard(
     const course = board.courseId ? courseById.get(board.courseId) : null
     const courseName =
       board.courseId === null ? GENERAL_BOARD_NAME : (course?.name ?? board.courseName)
+    const ocrText = typeof board.ocrText === 'string' ? board.ocrText : ''
     const normalized: WhiteboardBoard = {
       courseId: board.courseId,
       courseName,
       strokes: Array.isArray(board.strokes) ? board.strokes : [],
-      ocrText: typeof board.ocrText === 'string' ? board.ocrText : '',
+      ocrText,
       ocrUpdatedAt: typeof board.ocrUpdatedAt === 'string' ? board.ocrUpdatedAt : null,
+      // 旧数据没有覆盖开关；空文字不显示空覆盖层
+      ocrOverlay: board.ocrOverlay === true && ocrText.trim().length > 0,
       updatedAt: board.updatedAt
     }
     const existing = merged.get(key)
@@ -122,6 +130,7 @@ export function normalizeWhiteboard(
     existing.strokes.push(...normalized.strokes)
     if (normalized.ocrText.length > existing.ocrText.length) existing.ocrText = normalized.ocrText
     existing.ocrUpdatedAt = laterTime(existing.ocrUpdatedAt, normalized.ocrUpdatedAt)
+    existing.ocrOverlay = existing.ocrOverlay || normalized.ocrOverlay
     existing.updatedAt = laterTime(existing.updatedAt, normalized.updatedAt) ?? existing.updatedAt
   }
 

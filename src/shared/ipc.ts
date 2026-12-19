@@ -122,12 +122,12 @@ export interface ElectronApi {
 
   saveWhiteboard(data: WhiteboardData): Promise<IpcResult<WhiteboardData>>
 
-  /** 打开作业白板抽屉；courseId 为 undefined / null 时展示当前课程或上一次的科目 */
+  /** 打开右半屏作业白板；courseId 为 undefined / null 时展示当前课程或通用白板 */
   openHomeworkDrawer(courseId?: string | null): Promise<IpcResult<void>>
   closeHomeworkDrawer(): Promise<IpcResult<void>>
   toggleHomeworkDrawer(courseId?: string | null): Promise<IpcResult<void>>
   getHomeworkDrawerState(): Promise<IpcResult<HomeworkDrawerState>>
-  /** 挂件中订阅抽屉状态变化（展开、收起、自动展示切换科目） */
+  /** 挂件中订阅白板状态变化（展开、收起、自动展示切换科目） */
   onHomeworkDrawerChanged(listener: (state: HomeworkDrawerState) => void): () => void
 
   /** 识别渲染进程渲染好的白板图片（PNG data URL） */

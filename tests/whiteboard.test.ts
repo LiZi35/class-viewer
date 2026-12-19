@@ -27,6 +27,7 @@ function board(overrides: Partial<WhiteboardBoard> = {}): WhiteboardBoard {
     strokes: [],
     ocrText: '',
     ocrUpdatedAt: null,
+    ocrOverlay: false,
     updatedAt: '2026-11-23T08:00:00.000Z',
     ...overrides
   }
@@ -39,7 +40,8 @@ describe('白板数据', () => {
       courseName: GENERAL_BOARD_NAME,
       strokes: [],
       ocrText: '',
-      ocrUpdatedAt: null
+      ocrUpdatedAt: null,
+      ocrOverlay: false
     })
     const data = createEmptyWhiteboard()
     expect(data.boards).toHaveLength(1)
@@ -63,6 +65,7 @@ describe('白板数据', () => {
     expect(math?.courseName).toBe('高等数学')
     expect(math?.ocrText).toBe('')
     expect(math?.ocrUpdatedAt).toBeNull()
+    expect(math?.ocrOverlay).toBe(false)
     // 始终保留一块通用白板
     expect(data.boards[0].courseName).toBe(GENERAL_BOARD_NAME)
   })
@@ -73,6 +76,7 @@ describe('白板数据', () => {
         board({
           ocrText: '数学作业',
           ocrUpdatedAt: '2026-11-23T08:00:00.000Z',
+          ocrOverlay: true,
           strokes: [{ color: '#111111', width: 2, points: [{ x: 0.1, y: 0.1 }] }]
         }),
         board({
@@ -90,6 +94,7 @@ describe('白板数据', () => {
     expect(math?.strokes).toHaveLength(1)
     expect(math?.ocrText).toBe('数学作业 第 3 页')
     expect(math?.ocrUpdatedAt).toBe('2026-11-23T09:00:00.000Z')
+    expect(math?.ocrOverlay).toBe(true)
     expect(math?.updatedAt).toBe('2026-11-23T09:00:00.000Z')
   })
 

@@ -127,9 +127,16 @@ describe('白板与 OCR 入参校验', () => {
     expect(whiteboardSchema.safeParse(wrapper({})).success).toBe(true)
     expect(
       whiteboardSchema.safeParse(
-        wrapper({ ocrText: '数学作业：第 3 页', ocrUpdatedAt: '2026-11-23T09:00:00.000Z' })
+        wrapper({
+          ocrText: '数学作业：第 3 页',
+          ocrUpdatedAt: '2026-11-23T09:00:00.000Z',
+          ocrOverlay: true
+        })
       ).success
     ).toBe(true)
+    expect(
+      whiteboardSchema.safeParse(wrapper({ ocrText: '数学作业', ocrOverlay: 'yes' })).success
+    ).toBe(false)
   })
 
   it('拒绝超长的 OCR 文字', () => {

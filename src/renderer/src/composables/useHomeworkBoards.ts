@@ -1,6 +1,6 @@
 /**
  * 作业白板“页”的组织：每个科目一页（另有通用白板与已删除课程的残留页）。
- * 抽屉与管理窗口共用这套逻辑；只改内存，内容变化后由使用方统一保存。
+ * 右半屏白板与管理窗口共用这套逻辑；只改内存，内容变化后由使用方统一保存。
  */
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
 import type { WhiteboardBoard } from '@shared/types'
@@ -119,7 +119,7 @@ export function useHomeworkBoards(): HomeworkBoards {
     return board
   }
 
-  /** 上一页 / 下一页（供抽屉的翻页按钮与键盘使用） */
+  /** 上一页 / 下一页（供白板的翻页按钮与键盘使用） */
   function step(delta: number): void {
     const list = pages.value
     if (!list.length) return

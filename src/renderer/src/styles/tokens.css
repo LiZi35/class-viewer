@@ -28,6 +28,22 @@
   --track: rgba(255, 255, 255, 0.18);
   --hover: rgba(255, 255, 255, 0.1);
   --bell-ink: #f2b84b;
+
+  /* 作业白板按参考图保持深灰极简界面，深浅色主题下外观一致 */
+  --wb-bg: #343434;
+  --wb-surface: #353535;
+  --wb-surface-soft: #3b3b3b;
+  --wb-border: rgba(255, 255, 255, 0.12);
+  --wb-border-strong: rgba(255, 255, 255, 0.22);
+  --wb-ink: #f2f2f2;
+  --wb-ink-soft: #d0d0d0;
+  --wb-muted: #9c9c9c;
+  --wb-accent: #0b7658;
+  --wb-accent-strong: #63bf9f;
+  --wb-accent-soft: rgba(11, 118, 88, 0.22);
+  --wb-accent-glow: rgba(0, 0, 0, 0.28);
+  --wb-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  --wb-paper-line: rgba(255, 255, 255, 0.08);
 }
 
 :root[data-theme='light'] {
@@ -40,6 +56,7 @@
   --track: rgba(0, 0, 0, 0.1);
   --hover: rgba(0, 0, 0, 0.06);
   --bell-ink: #b07400;
+
 }
 
 * {

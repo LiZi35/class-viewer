@@ -83,31 +83,41 @@ const input = {
   note: ''
 }
 
-/** 模拟挂件窗口的抽屉能力，记录调用并维护“当前是否展开” */
+/** 模拟挂件窗口：自动展示只在挂件可见时触发，定位锚点取挂件卡片矩形 */
 function fakeWidget(): {
   isVisible: boolean
-  homeworkDrawerState: HomeworkDrawerState
-  openHomeworkDrawer: ReturnType<typeof vi.fn>
-  closeHomeworkDrawer: ReturnType<typeof vi.fn>
-  toggleHomeworkDrawer: ReturnType<typeof vi.fn>
+  barBounds: { x: number; y: number; width: number; height: number }
+  show: ReturnType<typeof vi.fn>
+  hide: ReturnType<typeof vi.fn>
 } {
-  const widget = {
+  return {
     isVisible: true,
-    homeworkDrawerState: {
-      open: false,
-      courseId: null,
-      auto: false,
-      placement: 'down'
-    } as HomeworkDrawerState,
-    openHomeworkDrawer: vi.fn((courseId: string | null, auto: boolean) => {
-      widget.homeworkDrawerState = { open: true, courseId, auto, placement: 'down' }
-    }),
-    closeHomeworkDrawer: vi.fn(() => {
-      widget.homeworkDrawerState = { ...widget.homeworkDrawerState, open: false, auto: false }
-    }),
-    toggleHomeworkDrawer: vi.fn()
+    barBounds: { x: 100, y: 6, width: 960, height: 76 },
+    show: vi.fn(),
+    hide: vi.fn()
   }
-  return widget
+}
+
+/** 模拟独立右半屏白板窗口，记录打开/收起与当前状态 */
+function fakeWhiteboard(): {
+  state: HomeworkDrawerState
+  open: ReturnType<typeof vi.fn>
+  close: ReturnType<typeof vi.fn>
+  applyAlwaysOnTop: ReturnType<typeof vi.fn>
+  applyTheme: ReturnType<typeof vi.fn>
+} {
+  const board = {
+    state: { open: false, courseId: null, auto: false } as HomeworkDrawerState,
+    open: vi.fn((courseId: string | null, auto = false) => {
+      board.state = { open: true, courseId, auto }
+    }),
+    close: vi.fn(() => {
+      board.state = { open: false, courseId: null, auto: false }
+    }),
+    applyAlwaysOnTop: vi.fn(),
+    applyTheme: vi.fn()
+  }
+  return board
 }
 
 describe('AppController', () => {
@@ -251,14 +261,17 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       })
     ]
     const widget = fakeWidget()
+    const whiteboard = fakeWhiteboard()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ctrl.widget = widget as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
     const now = new Date(2026, 10, 23, 8, 30)
     expect(ctrl.checkHomeworkAutoShow(now)).toEqual({ opened: true, closed: false })
-    expect(widget.openHomeworkDrawer).toHaveBeenCalledTimes(1)
-    expect(widget.openHomeworkDrawer).toHaveBeenCalledWith(course.id, true)
+    expect(whiteboard.open).toHaveBeenCalledTimes(1)
+    expect(whiteboard.open).toHaveBeenCalledWith(course.id, true, widget.barBounds)
     expect(ctrl.checkHomeworkAutoShow(now)).toEqual({ opened: false, closed: false })
-    expect(widget.openHomeworkDrawer).toHaveBeenCalledTimes(1)
+    expect(whiteboard.open).toHaveBeenCalledTimes(1)
   })
 
   it('未勾选自动展开、也不是自习课时不会自动展示', () => {
@@ -270,13 +283,16 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       })
     ]
     const widget = fakeWidget()
+    const whiteboard = fakeWhiteboard()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ctrl.widget = widget as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
     expect(ctrl.checkHomeworkAutoShow(new Date(2026, 10, 23, 8, 30))).toEqual({
       opened: false,
       closed: false
     })
-    expect(widget.openHomeworkDrawer).not.toHaveBeenCalled()
+    expect(whiteboard.open).not.toHaveBeenCalled()
   })
 
   it('自习课即使没有勾选也会自动展示', () => {
@@ -290,13 +306,16 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       })
     ]
     const widget = fakeWidget()
+    const whiteboard = fakeWhiteboard()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ctrl.widget = widget as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
     expect(ctrl.checkHomeworkAutoShow(new Date(2026, 10, 23, 19, 10))).toEqual({
       opened: true,
       closed: false
     })
-    expect(widget.openHomeworkDrawer).toHaveBeenCalledWith(course.id, true)
+    expect(whiteboard.open).toHaveBeenCalledWith(course.id, true, widget.barBounds)
   })
 
   it('挂件被隐藏时不会自动展示', () => {
@@ -309,14 +328,17 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       })
     ]
     const widget = fakeWidget()
+    const whiteboard = fakeWhiteboard()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ctrl.widget = widget as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
     widget.isVisible = false
     expect(ctrl.checkHomeworkAutoShow(new Date(2026, 10, 23, 8, 30))).toEqual({
       opened: false,
       closed: false
     })
-    expect(widget.openHomeworkDrawer).not.toHaveBeenCalled()
+    expect(whiteboard.open).not.toHaveBeenCalled()
 
     // 挂件重新显示后，仍在进行的这节课会正常自动展示
     widget.isVisible = true
@@ -326,7 +348,7 @@ describe('时间表 / 课程编辑 / 课程表', () => {
     })
   })
 
-  it('用户手动打开的抽屉不会被自动收起', () => {
+  it('用户手动打开的白板不会被自动收起', () => {
     const { store, ctrl } = setupSchedule()
     store.schedule.lessons = [
       lesson(1, '08:00', '08:45', '数学', {
@@ -335,11 +357,14 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       })
     ]
     const widget = fakeWidget()
+    const whiteboard = fakeWhiteboard()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ctrl.widget = widget as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
     ctrl.openHomeworkDrawer(course.id)
-    expect(widget.homeworkDrawerState.open).toBe(true)
-    expect(widget.homeworkDrawerState.auto).toBe(false)
+    expect(whiteboard.state.open).toBe(true)
+    expect(whiteboard.state.auto).toBe(false)
     expect(ctrl.checkHomeworkAutoShow(new Date(2026, 10, 23, 8, 40))).toEqual({
       opened: false,
       closed: false
@@ -348,10 +373,10 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       opened: false,
       closed: false
     })
-    expect(widget.closeHomeworkDrawer).not.toHaveBeenCalled()
+    expect(whiteboard.close).not.toHaveBeenCalled()
   })
 
-  it('自动展示的抽屉会在该节课结束后收起', () => {
+  it('自动展示的白板会在该节课结束后收起', () => {
     const { store, ctrl } = setupSchedule()
     store.schedule.courses = [{ ...course, autoExpandWhiteboard: true }]
     store.schedule.lessons = [
@@ -361,14 +386,31 @@ describe('时间表 / 课程编辑 / 课程表', () => {
       })
     ]
     const widget = fakeWidget()
+    const whiteboard = fakeWhiteboard()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ctrl.widget = widget as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
     expect(ctrl.checkHomeworkAutoShow(new Date(2026, 10, 23, 8, 30)).opened).toBe(true)
     expect(ctrl.checkHomeworkAutoShow(new Date(2026, 10, 23, 9, 30))).toEqual({
       opened: false,
       closed: true
     })
-    expect(widget.closeHomeworkDrawer).toHaveBeenCalledTimes(1)
+    expect(whiteboard.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('隐藏挂件会同时收起右半屏白板', () => {
+    const { ctrl } = setupSchedule()
+    const worker = fakeWidget()
+    const whiteboard = fakeWhiteboard()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.widget = worker as any
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ctrl.whiteboard = whiteboard as any
+    whiteboard.state = { open: true, courseId: 'c-math', auto: false }
+    ctrl.hideWidget()
+    expect(whiteboard.close).toHaveBeenCalledTimes(1)
+    expect(worker.hide).toHaveBeenCalledTimes(1)
   })
 
   it('保存手写白板会更新修改时间，并保留 OCR 文字', () => {

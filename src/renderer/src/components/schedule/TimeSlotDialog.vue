@@ -86,7 +86,7 @@ async function submit(): Promise<void> {
   <el-dialog
     v-model="visible"
     :title="isEdit ? '编辑节次' : '添加节次'"
-    width="480px"
+    width="600px"
     :close-on-click-modal="false"
     destroy-on-close
   >
@@ -107,18 +107,25 @@ async function submit(): Promise<void> {
       </el-form-item>
       <div class="time-row">
         <el-form-item label="开始时间" prop="start">
-          <el-time-select v-model="draft.start" start="06:00" end="22:00" step="00:05" />
+          <el-time-picker
+            v-model="draft.start"
+            format="HH:mm"
+            value-format="HH:mm"
+            placeholder="选择开始时间"
+            :clearable="false"
+          />
         </el-form-item>
-        <el-form-item label="结束时间" prop="end" label-width="72px">
-          <el-time-select
+        <el-form-item label="结束时间" prop="end">
+          <el-time-picker
             v-model="draft.end"
-            start="06:00"
-            end="23:00"
-            step="00:05"
-            :min-time="draft.start || undefined"
+            format="HH:mm"
+            value-format="HH:mm"
+            placeholder="选择结束时间"
+            :clearable="false"
           />
         </el-form-item>
       </div>
+      <p class="time-hint">支持直接输入或滚动选择，时间精确到分钟（HH:mm）。</p>
     </el-form>
 
     <template #footer>
@@ -132,7 +139,13 @@ async function submit(): Promise<void> {
 .time-row {
   display: flex;
 }
-.time-row :deep(.el-select) {
+.time-row :deep(.el-date-editor.el-input) {
   width: 150px;
+}
+.time-hint {
+  margin: 0 0 0 84px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 </style>
