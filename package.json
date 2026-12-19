@@ -1,6 +1,6 @@
 {
   "name": "class-viewer",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "教室顶部常驻课程表挂件与作业白板抽屉（每个科目一页、支持 OCR；Electron + Vue 3 + TypeScript）",
   "main": "./out/main/index.js",
   "author": "class-viewer",
